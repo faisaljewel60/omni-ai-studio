@@ -2,7 +2,12 @@
   "appId": "com.mafaj.omniaistudio",
   "appName": "Omni AI Studio",
   "webDir": "dist",
+  "backgroundColor": "#020617",
   "server": {
     "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#020617",
+    "captureInput": true
   }
 }

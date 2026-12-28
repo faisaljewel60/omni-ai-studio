@@ -55,13 +55,16 @@ export function cleanTextForSpeech(text) {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/https?:\/\/\S+/g, ' ')
+    // Strip emojis & pictographs so TTS never pauses or spells out symbols
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, ' ')
+    .replace(/[—–]/g, ', ')
     .replace(/[#*_~>•|]/g, ' ')
     .replace(/\[[^\]]*\]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-export function splitTextIntoChunks(text, maxLen = 155) {
+export function splitTextIntoChunks(text, maxLen = 190) {
   const cleaned = cleanTextForSpeech(text);
   if (!cleaned) return [];
 
@@ -70,24 +73,43 @@ export function splitTextIntoChunks(text, maxLen = 155) {
     .map((s) => s.trim())
     .filter(Boolean);
 
+  // Merge adjacent short sentences up to maxLen so live replies stream in 1 smooth MP3 without gaps!
   const chunks = [];
+  let buffer = '';
+
+  const flush = () => {
+    if (buffer.trim()) {
+      chunks.push(buffer.trim());
+      buffer = '';
+    }
+  };
+
   for (const sentence of sentences) {
-    if (sentence.length <= maxLen) {
-      chunks.push(sentence);
+    if (sentence.length > maxLen) {
+      flush();
+      const words = sentence.split(/\s+/);
+      let current = '';
+      for (const word of words) {
+        if ((current + ' ' + word).trim().length > maxLen) {
+          if (current) chunks.push(current.trim());
+          current = word;
+        } else {
+          current = (current + ' ' + word).trim();
+        }
+      }
+      if (current) chunks.push(current.trim());
       continue;
     }
-    const words = sentence.split(/\s+/);
-    let current = '';
-    for (const word of words) {
-      if ((current + ' ' + word).trim().length > maxLen) {
-        if (current) chunks.push(current.trim());
-        current = word;
-      } else {
-        current = (current + ' ' + word).trim();
-      }
+
+    const candidate = buffer ? `${buffer} ${sentence}` : sentence;
+    if (candidate.length <= maxLen) {
+      buffer = candidate;
+    } else {
+      flush();
+      buffer = sentence;
     }
-    if (current) chunks.push(current.trim());
   }
+  flush();
   return chunks;
 }
 
@@ -259,28 +281,27 @@ function buildFreeTtsUrls(chunkText, langCode) {
   const tl = (langCode || 'bn').split('-')[0].toLowerCase() || 'bn';
   const q = encodeURIComponent(chunkText);
   return [
-    `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${tl}&q=${q}`,
-    `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${q}`,
+    `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${tl}&ttsspeed=1&q=${q}`,
+    `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&ttsspeed=1&q=${q}`,
   ];
 }
 
 function applyAudioVoiceTuning(audio, { gender, rate, pitch }) {
   const isMale = gender === 'male';
-  const userRate = Math.max(0.75, Math.min(1.35, Number(rate) || 1.0));
+  const userRate = Math.max(0.85, Math.min(1.55, Number(rate) || 1.15));
   const userPitch = Number(pitch) || 1.0;
 
+  // Keep preservesPitch=true so speech stays super fluent, natural, and fast (no slow 0.82x dragging!)
+  audio.preservesPitch = true;
+  audio.mozPreservesPitch = true;
+  audio.webkitPreservesPitch = true;
+
   if (isMale) {
-    const maleRate = Math.max(0.82, Math.min(1.12, userRate * 0.87 * (0.95 + (userPitch - 1) * 0.25)));
-    audio.preservesPitch = false;
-    audio.mozPreservesPitch = false;
-    audio.webkitPreservesPitch = false;
-    audio.playbackRate = maleRate;
+    // Calm, steady, fluent Male pacing
+    audio.playbackRate = Math.max(0.95, Math.min(1.55, userRate * (1.06 + (userPitch - 1) * 0.12)));
   } else {
-    const femaleRate = Math.max(0.8, Math.min(1.35, userRate * (1.02 + (userPitch - 1) * 0.15)));
-    audio.preservesPitch = true;
-    audio.mozPreservesPitch = true;
-    audio.webkitPreservesPitch = true;
-    audio.playbackRate = femaleRate;
+    // Lively, crisp, fluent Female pacing
+    audio.playbackRate = Math.max(1.0, Math.min(1.6, userRate * (1.16 + (userPitch - 1) * 0.12)));
   }
 }
 
@@ -377,7 +398,7 @@ export function speakFreeText({
   lang = 'bn-BD',
   gender = 'female',
   voiceURI = '',
-  rate = 1.0,
+  rate = 1.15,
   pitch = 1.0,
   startDelayMs = 0,
   onStart,
@@ -387,7 +408,7 @@ export function speakFreeText({
 }) {
   stopFreeSpeech();
 
-  const chunks = splitTextIntoChunks(text, 155);
+  const chunks = splitTextIntoChunks(text, 190);
   if (chunks.length === 0) {
     onEnd?.();
     return { stop: () => {} };
@@ -413,6 +434,20 @@ export function speakFreeText({
   let cancelled = false;
   let delayTimer = null;
   let fallbackCtrl = null;
+  let preloader = null;
+
+  const preloadNext = (nextIndex) => {
+    if (nextIndex >= chunks.length || typeof Audio === 'undefined') return;
+    try {
+      const nextUrls = buildFreeTtsUrls(chunks[nextIndex], lang);
+      preloader = new Audio();
+      preloader.preload = 'auto';
+      preloader.src = nextUrls[0];
+      preloader.load();
+    } catch {
+      // ignore
+    }
+  };
 
   const detachAudioHandlers = () => {
     audio.onloadedmetadata = null;
@@ -425,6 +460,7 @@ export function speakFreeText({
     cancelled = true;
     clearTimeout(delayTimer);
     detachAudioHandlers();
+    preloader = null;
     try {
       audio.pause();
     } catch {
@@ -468,6 +504,8 @@ export function speakFreeText({
       });
       return;
     }
+
+    if (mirrorIndex === 0) preloadNext(index + 1);
 
     audio.muted = false;
     audio.volume = 1.0;

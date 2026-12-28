@@ -4,13 +4,15 @@
 
 body {
   font-family: 'Inter', 'Hind Siliguri', 'Noto Sans Arabic', system-ui, -apple-system, sans-serif;
+  overscroll-behavior-y: none;
 }
 
-.safe-area-shell {
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+.android-safe-top {
+  padding-top: max(env(safe-area-inset-top, 0px), 28px);
+}
+
+.android-safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 10px);
 }
 
 .no-scrollbar::-webkit-scrollbar {

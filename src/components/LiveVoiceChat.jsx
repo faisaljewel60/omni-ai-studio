@@ -67,6 +67,7 @@ export default function LiveVoiceChat({
   onNotify,
 }) {
   const [gender, setGender] = useState('female'); // ONLY 2 voices: 'male' | 'female'
+  const [speechRate, setSpeechRate] = useState(1.15); // Fluent fast conversational pace by default
   const [speechLang, setSpeechLang] = useState('auto');
   const [detectedLangLabel, setDetectedLangLabel] = useState('বাংলা');
   const [activeVoiceLang, setActiveVoiceLang] = useState('bn-BD');
@@ -91,6 +92,7 @@ export default function LiveVoiceChat({
   const autoListenRef = useRef(true);
   const mutedRef = useRef(false);
   const genderRef = useRef(gender);
+  const speechRateRef = useRef(speechRate);
   const speechLangRef = useRef(speechLang);
   const activeVoiceLangRef = useRef(activeVoiceLang);
   const providerRef = useRef(provider);
@@ -122,6 +124,9 @@ export default function LiveVoiceChat({
   useEffect(() => {
     genderRef.current = gender;
   }, [gender]);
+  useEffect(() => {
+    speechRateRef.current = speechRate;
+  }, [speechRate]);
   useEffect(() => {
     speechLangRef.current = speechLang;
     if (speechLang !== 'auto') {
@@ -184,10 +189,10 @@ export default function LiveVoiceChat({
       text: replyText,
       lang: replyLangCode || activeVoiceLangRef.current || 'bn-BD',
       gender: genderRef.current,
-      rate: 1.0,
+      rate: speechRateRef.current,
       pitch: 1.0,
-      // Give Bluetooth earphones ~320ms to switch back from Mic (HFP) to Media (A2DP)
-      startDelayMs: fromMic ? 320 : 0,
+      // Give Bluetooth earphones ~240ms to switch back from Mic (HFP) to Media (A2DP)
+      startDelayMs: fromMic ? 240 : 0,
       onEnd: () => {
         speechCtrlRef.current = null;
         if (continueListeningAfter && callActiveRef.current && autoListenRef.current) {
@@ -514,6 +519,7 @@ export default function LiveVoiceChat({
       text: sample,
       lang: testLang,
       gender,
+      rate: speechRate,
       onEnd: () => setStatus('idle'),
       onError: () => setStatus('idle'),
     });
@@ -531,6 +537,7 @@ export default function LiveVoiceChat({
       text: lastAiReply,
       lang: replayLang,
       gender,
+      rate: speechRate,
       onEnd: () => setStatus('idle'),
       onError: () => setStatus('idle'),
     });
@@ -648,14 +655,27 @@ export default function LiveVoiceChat({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={handleTestVoice}
-          className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-2 rounded-xl text-xs text-slate-200 transition"
-        >
-          <Volume2 size={14} className="text-emerald-400" />
-          {t(lang, 'liveChat.testVoice')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={speechRate}
+            onChange={(e) => setSpeechRate(Number(e.target.value))}
+            aria-label="Voice Speed"
+            className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-slate-200"
+          >
+            <option value={0.98}>Speed: Normal (1.0x)</option>
+            <option value={1.15}>Speed: Fluent (1.2x)</option>
+            <option value={1.32}>Speed: Fast (1.35x)</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={handleTestVoice}
+            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-2 rounded-xl text-xs text-slate-200 transition"
+          >
+            <Volume2 size={14} className="text-emerald-400" />
+            {t(lang, 'liveChat.testVoice')}
+          </button>
+        </div>
       </div>
 
       {/* Main Live Voice Call Stage */}

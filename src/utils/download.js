@@ -1,4 +1,33 @@
-export function triggerDownload(href, filename, revokeAfter = false) {
+async function tryNativeShareFile(blobOrDataUrl, filename) {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return false;
+    const isNativeApp = Boolean(window?.Capacitor?.isNativePlatform?.());
+    if (!isNativeApp) return false;
+
+    const blob =
+      blobOrDataUrl instanceof Blob
+        ? blobOrDataUrl
+        : await (await fetch(blobOrDataUrl)).blob();
+    const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+    if (!navigator.canShare({ files: [file] })) return false;
+    await navigator.share({ files: [file], title: filename });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function triggerDownload(href, filename, revokeAfter = false) {
+  if (href.startsWith('data:') || href.startsWith('blob:')) {
+    const shared = await tryNativeShareFile(href, filename);
+    if (shared) {
+      if (revokeAfter && href.startsWith('blob:')) {
+        setTimeout(() => URL.revokeObjectURL(href), 1500);
+      }
+      return;
+    }
+  }
+
   const a = document.createElement('a');
   a.href = href;
   a.download = filename;
@@ -12,7 +41,9 @@ export function triggerDownload(href, filename, revokeAfter = false) {
   }
 }
 
-export function triggerBlobDownload(blob, filename) {
+export async function triggerBlobDownload(blob, filename) {
+  const shared = await tryNativeShareFile(blob, filename);
+  if (shared) return;
   const url = URL.createObjectURL(blob);
   triggerDownload(url, filename, true);
 }

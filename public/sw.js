@@ -1,4 +1,4 @@
-const CACHE_NAME = 'omni-ai-studio-v3.6';
+const CACHE_NAME = 'omni-ai-studio-v3.7';
 const CORE_ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png'];
 
 self.addEventListener('install', (event) => {

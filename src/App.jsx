@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
+  LayoutGrid,
   FileText,
   Phone,
   Mic,
@@ -18,6 +19,8 @@ import {
   AlertCircle,
   Info,
   X,
+  Menu,
+  ArrowLeft,
 } from 'lucide-react';
 import { LANGUAGES, getLanguageMeta, t } from './i18n/translations';
 import { loadApiKeys, saveApiKeys, clearApiKeys } from './services/apiManager';
@@ -39,6 +42,7 @@ import {
   loadSavedAvatars,
   saveAvatarsList,
 } from './services/studioStore';
+import HomeDashboard from './components/HomeDashboard';
 import ScriptStudio from './components/ScriptStudio';
 import LiveVoiceChat from './components/LiveVoiceChat';
 import VoiceStudio from './components/VoiceStudio';
@@ -53,18 +57,27 @@ import SettingsPanel from './components/SettingsPanel';
 import HistoryPanel from './components/HistoryPanel';
 
 const NAV_ITEMS = [
+  { id: 'home', icon: LayoutGrid },
   { id: 'liveChat', icon: Phone },
-  { id: 'script', icon: FileText },
-  { id: 'voice', icon: Mic },
   { id: 'thumbnail', icon: LayoutTemplate },
+  { id: 'voice', icon: Mic },
+  { id: 'script', icon: FileText },
+  { id: 'video', icon: Video },
   { id: 'image', icon: Image },
   { id: 'avatar', icon: UserCircle2 },
-  { id: 'video', icon: Video },
   { id: 'music', icon: Music },
   { id: 'extensions', icon: Blocks },
   { id: 'profile', icon: Sliders },
   { id: 'integrations', icon: Link2 },
   { id: 'settings', icon: Settings },
+];
+
+const MOBILE_BOTTOM_NAV = [
+  { id: 'home', icon: LayoutGrid, labelBn: 'সব টুলস', labelEn: 'All Tools' },
+  { id: 'liveChat', icon: Phone, labelBn: 'লাইভ চ্যাট', labelEn: 'Live' },
+  { id: 'thumbnail', icon: LayoutTemplate, labelBn: 'থাম্বনেইল', labelEn: 'Thumb' },
+  { id: 'voice', icon: Mic, labelBn: 'ভয়েস', labelEn: 'Voice' },
+  { id: 'script', icon: FileText, labelBn: 'স্ক্রিপ্ট', labelEn: 'Script' },
 ];
 
 const INITIAL_PROMPTS = {
@@ -75,6 +88,37 @@ const INITIAL_PROMPTS = {
   music: '',
 };
 
+class StudioErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || 'Unexpected render error' };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="bg-rose-950/50 border border-rose-500/40 rounded-2xl p-6 text-center space-y-3">
+          <p className="text-sm font-semibold text-rose-200">Something went wrong in this tool.</p>
+          <p className="text-xs text-rose-300/80">{this.state.message}</p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false, message: '' });
+              this.props.onReset?.();
+            }}
+            className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-semibold"
+          >
+            Back to All Tools
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const [lang, setLang] = useState(() => {
     const saved = localStorage.getItem('omni_lang');
@@ -82,9 +126,10 @@ export default function App() {
     if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('bn')) {
       return 'bn-BD';
     }
-    return 'en';
+    return 'bn-BD';
   });
-  const [activeTab, setActiveTab] = useState('liveChat');
+  const [activeTab, setActiveTab] = useState('home');
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [keys, setKeys] = useState(loadApiKeys);
   const [prompts, setPrompts] = useState(INITIAL_PROMPTS);
   const [scriptMessages, setScriptMessages] = useState([]);
@@ -95,6 +140,8 @@ export default function App() {
   const [profile, setProfile] = useState(loadProfile);
   const [savedAvatars, setSavedAvatars] = useState(loadSavedAvatars);
   const [toast, setToast] = useState(null);
+
+  const isBn = lang.startsWith('bn');
 
   useEffect(() => {
     const meta = getLanguageMeta(lang);
@@ -117,9 +164,18 @@ export default function App() {
     localStorage.setItem('omni_lang', code);
   };
 
+  const getTabLabel = (id) => {
+    if (id === 'home') return isBn ? 'সব টুলস (হোম)' : 'All Tools (Home)';
+    return t(lang, `tabs.${id}`);
+  };
+
   const switchTab = (tabId) => {
     setActiveTab(tabId);
+    setDrawerOpen(false);
     setToast(null);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const setTabPrompt = (tabId, value) => {
@@ -186,76 +242,178 @@ export default function App() {
 
   const handleSendToVoice = (scriptText) => {
     setTabPrompt('voice', scriptText);
-    setActiveTab('voice');
+    switchTab('voice');
     notify('info', t(lang, 'script.sendToVoice'));
   };
 
   const handleSendToImage = (snippet) => {
     setTabPrompt('image', `Cinematic visual thumbnail for: ${snippet}`);
-    setActiveTab('image');
+    switchTab('image');
     notify('info', t(lang, 'script.sendToImage'));
   };
 
   const handleUseAvatarInVideo = (videoPrompt) => {
     setTabPrompt('video', videoPrompt);
-    setActiveTab('video');
+    switchTab('video');
     notify('info', t(lang, 'avatar.useInVideo'));
   };
 
   const isStudioTab = ['script', 'voice', 'thumbnail', 'image', 'video', 'music'].includes(activeTab);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row font-sans safe-area-shell">
-      <aside className="w-full md:w-64 bg-slate-900 border-b md:border-b-0 md:border-e border-slate-800 p-4 flex flex-col gap-3 shrink-0">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row font-sans">
+      {/* Mobile Top App Bar (Android Status-Bar Safe Padding + Full Menu Drawer Button) */}
+      <header className="md:hidden sticky top-0 z-40 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 pb-3 android-safe-top">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
-              onClick={() => switchTab('avatar')}
-              title={t(lang, 'tabs.avatar')}
-              className="shrink-0"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open All Tools Menu"
+              className="p-2 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-200 active:scale-95 transition shrink-0"
+            >
+              <Menu size={20} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchTab('home')}
+              className="flex items-center gap-2 min-w-0 text-start"
             >
               {profile.activeAvatarUrl ? (
                 <img
                   src={profile.activeAvatarUrl}
                   alt={profile.displayName}
-                  className="w-9 h-9 rounded-xl object-cover border border-indigo-500/60"
+                  className="w-8 h-8 rounded-xl object-cover border border-indigo-500/60 shrink-0"
                 />
               ) : (
-                <Sparkles className="text-indigo-400" size={26} />
+                <Sparkles className="text-indigo-400 shrink-0" size={22} />
               )}
-            </button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h1 className="font-bold text-base leading-tight truncate">{t(lang, 'appName')}</h1>
-                <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-600/25 text-indigo-300 font-semibold">
-                  v3.6
-                </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-sm leading-tight truncate">{t(lang, 'appName')}</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-600/30 text-indigo-300 font-semibold">
+                    v3.7
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 truncate">{getTabLabel(activeTab)}</p>
               </div>
-              <p className="text-[11px] text-slate-400 truncate">
-                {profile.displayName || t(lang, 'subtitle')}
-              </p>
-            </div>
+            </button>
           </div>
 
-          <div className="flex md:hidden items-center gap-1.5">
-            <Globe size={15} className="text-slate-400" />
-            <select
-              value={lang}
-              onChange={(e) => changeLanguage(e.target.value)}
-              aria-label={t(lang, 'language')}
-              className="bg-slate-800 text-xs rounded-lg px-2 py-1 border border-slate-700 max-w-[125px]"
+          <select
+            value={lang}
+            onChange={(e) => changeLanguage(e.target.value)}
+            aria-label={t(lang, 'language')}
+            className="bg-slate-800 text-xs rounded-xl px-2 py-1.5 border border-slate-700 max-w-[115px] shrink-0"
+          >
+            {LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Instant Back-to-All-Tools Bar whenever inside any specific studio on mobile */}
+        {activeTab !== 'home' && (
+          <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+            <button
+              type="button"
+              onClick={() => switchTab('home')}
+              className="flex items-center gap-1.5 text-xs font-semibold text-indigo-300 hover:text-indigo-200"
             >
-              {LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.label}
-                </option>
+              <ArrowLeft size={14} />
+              <span>{isBn ? 'সব টুলস (হোম)' : 'All Tools (Home)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 border border-slate-700"
+            >
+              {isBn ? 'অন্য টুল বেছে নিন ▾' : 'Switch Tool ▾'}
+            </button>
+          </div>
+        )}
+      </header>
+
+      {/* Mobile Full-Height Slide-Out Menu Drawer (All 12 Tools + Vertical Scroll) */}
+      {drawerOpen && (
+        <div className="md:hidden fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <div className="relative z-10 w-72 max-w-[85vw] bg-slate-900 border-e border-slate-800 h-full flex flex-col android-safe-top pb-6 px-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Sparkles className="text-indigo-400" size={20} />
+                <span className="font-bold text-sm">{isBn ? 'সব টুলস (১২টি)' : 'All Studio Tools'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-300"
+                aria-label="Close menu"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <nav className="flex-1 overflow-y-auto space-y-1 py-1">
+              {NAV_ITEMS.map(({ id, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => switchTab(id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium transition ${
+                    activeTab === id
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-200 hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon size={18} className="shrink-0" />
+                  <span className="truncate">{getTabLabel(id)}</span>
+                </button>
               ))}
-            </select>
+            </nav>
+          </div>
+        </div>
+      )}
+
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden md:flex w-64 bg-slate-900 border-e border-slate-800 p-4 flex-col gap-3 shrink-0 min-h-screen sticky top-0 max-h-screen">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => switchTab('avatar')}
+            title={t(lang, 'tabs.avatar')}
+            className="shrink-0"
+          >
+            {profile.activeAvatarUrl ? (
+              <img
+                src={profile.activeAvatarUrl}
+                alt={profile.displayName}
+                className="w-9 h-9 rounded-xl object-cover border border-indigo-500/60"
+              />
+            ) : (
+              <Sparkles className="text-indigo-400" size={26} />
+            )}
+          </button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h1 className="font-bold text-base leading-tight truncate">{t(lang, 'appName')}</h1>
+              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-600/25 text-indigo-300 font-semibold">
+                v3.7
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 truncate">
+              {profile.displayName || t(lang, 'subtitle')}
+            </p>
           </div>
         </div>
 
-        <nav className="flex md:flex-col gap-1 overflow-x-auto pb-1 md:pb-0 no-scrollbar">
+        <nav className="flex-1 flex flex-col gap-1 overflow-y-auto pe-1">
           {NAV_ITEMS.map(({ id, icon: Icon }) => (
             <button
               key={id}
@@ -268,12 +426,12 @@ export default function App() {
               }`}
             >
               <Icon size={18} className="shrink-0" />
-              <span>{t(lang, `tabs.${id}`)}</span>
+              <span className="truncate">{getTabLabel(id)}</span>
             </button>
           ))}
         </nav>
 
-        <div className="mt-auto pt-4 border-t border-slate-800 hidden md:flex items-center gap-2">
+        <div className="mt-auto pt-3 border-t border-slate-800 flex items-center gap-2">
           <Globe size={16} className="text-slate-400 shrink-0" />
           <select
             value={lang}
@@ -290,7 +448,8 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="flex-1 p-4 md:p-8 max-w-5xl mx-auto w-full">
+      {/* Main Content Area (extra bottom padding on mobile for sticky bottom nav) */}
+      <main className="flex-1 p-4 pb-28 md:p-8 md:pb-10 max-w-5xl mx-auto w-full">
         {toast && (
           <div
             role="status"
@@ -323,164 +482,197 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'liveChat' && (
-          <LiveVoiceChat
-            lang={lang}
-            keys={keys}
-            profile={profile}
-            skills={skills}
-            onOpenProfile={() => switchTab('profile')}
-            onNotify={notify}
-          />
-        )}
+        <StudioErrorBoundary key={activeTab} onReset={() => switchTab('home')}>
+          {activeTab === 'home' && (
+            <HomeDashboard lang={lang} profile={profile} onSelectTab={switchTab} />
+          )}
 
-        {activeTab === 'script' && (
-          <ScriptStudio
-            lang={lang}
-            keys={keys}
-            profile={profile}
-            skills={skills}
-            connectors={connectors}
-            plugins={plugins}
-            prompt={prompts.script}
-            onPromptChange={(v) => setTabPrompt('script', v)}
-            messages={scriptMessages}
-            onMessagesChange={setScriptMessages}
-            onNotify={notify}
-            onAddHistory={handleAddHistory}
-            onSendToVoice={handleSendToVoice}
-            onSendToImage={handleSendToImage}
-            onOpenExtensions={() => switchTab('extensions')}
-            onOpenProfile={() => switchTab('profile')}
-          />
-        )}
+          {activeTab === 'liveChat' && (
+            <LiveVoiceChat
+              lang={lang}
+              keys={keys}
+              profile={profile}
+              skills={skills}
+              onOpenProfile={() => switchTab('profile')}
+              onNotify={notify}
+            />
+          )}
 
-        {activeTab === 'voice' && (
-          <VoiceStudio
-            lang={lang}
-            keys={keys}
-            prompt={prompts.voice}
-            onPromptChange={(v) => setTabPrompt('voice', v)}
-            onOpenSettings={() => switchTab('settings')}
-            onNotify={notify}
-            onAddHistory={handleAddHistory}
-          />
-        )}
+          {activeTab === 'script' && (
+            <ScriptStudio
+              lang={lang}
+              keys={keys}
+              profile={profile}
+              skills={skills}
+              connectors={connectors}
+              plugins={plugins}
+              prompt={prompts.script}
+              onPromptChange={(v) => setTabPrompt('script', v)}
+              messages={scriptMessages}
+              onMessagesChange={setScriptMessages}
+              onNotify={notify}
+              onAddHistory={handleAddHistory}
+              onSendToVoice={handleSendToVoice}
+              onSendToImage={handleSendToImage}
+              onOpenExtensions={() => switchTab('extensions')}
+              onOpenProfile={() => switchTab('profile')}
+            />
+          )}
 
-        {activeTab === 'thumbnail' && (
-          <ThumbnailStudio
-            lang={lang}
-            keys={keys}
-            profile={profile}
-            onNotify={notify}
-            onAddHistory={handleAddHistory}
-          />
-        )}
+          {activeTab === 'voice' && (
+            <VoiceStudio
+              lang={lang}
+              keys={keys}
+              prompt={prompts.voice}
+              onPromptChange={(v) => setTabPrompt('voice', v)}
+              onOpenSettings={() => switchTab('settings')}
+              onNotify={notify}
+              onAddHistory={handleAddHistory}
+            />
+          )}
 
-        {activeTab === 'image' && (
-          <ImageStudio
-            lang={lang}
-            keys={keys}
-            profile={profile}
-            skills={skills}
-            connectors={connectors}
-            plugins={plugins}
-            prompt={prompts.image}
-            onPromptChange={(v) => setTabPrompt('image', v)}
-            onNotify={notify}
-            onAddHistory={handleAddHistory}
-          />
-        )}
+          {activeTab === 'thumbnail' && (
+            <ThumbnailStudio
+              lang={lang}
+              keys={keys}
+              profile={profile}
+              onNotify={notify}
+              onAddHistory={handleAddHistory}
+            />
+          )}
 
-        {activeTab === 'avatar' && (
-          <AvatarStudio
-            lang={lang}
-            keys={keys}
-            profile={profile}
-            skills={skills}
-            savedAvatars={savedAvatars}
-            onSaveAvatar={handleSaveAvatar}
-            onDeleteAvatar={handleDeleteAvatar}
-            onSetProfileAvatar={handleSetProfileAvatar}
-            onUseInVideo={handleUseAvatarInVideo}
-            onNotify={notify}
-          />
-        )}
+          {activeTab === 'image' && (
+            <ImageStudio
+              lang={lang}
+              keys={keys}
+              profile={profile}
+              skills={skills}
+              connectors={connectors}
+              plugins={plugins}
+              prompt={prompts.image}
+              onPromptChange={(v) => setTabPrompt('image', v)}
+              onNotify={notify}
+              onAddHistory={handleAddHistory}
+            />
+          )}
 
-        {(activeTab === 'video' || activeTab === 'music') && (
-          <MediaStudio
-            type={activeTab}
-            lang={lang}
-            keys={keys}
-            profile={profile}
-            skills={skills}
-            connectors={connectors}
-            plugins={plugins}
-            prompt={prompts[activeTab]}
-            onPromptChange={(v) => setTabPrompt(activeTab, v)}
-            onOpenSettings={() => switchTab('settings')}
-            onNotify={notify}
-            onAddHistory={handleAddHistory}
-          />
-        )}
+          {activeTab === 'avatar' && (
+            <AvatarStudio
+              lang={lang}
+              keys={keys}
+              profile={profile}
+              skills={skills}
+              savedAvatars={savedAvatars}
+              onSaveAvatar={handleSaveAvatar}
+              onDeleteAvatar={handleDeleteAvatar}
+              onSetProfileAvatar={handleSetProfileAvatar}
+              onUseInVideo={handleUseAvatarInVideo}
+              onNotify={notify}
+            />
+          )}
 
-        {activeTab === 'extensions' && (
-          <ExtensionsHub
-            lang={lang}
-            keys={keys}
-            skills={skills}
-            onChangeSkills={handleSkillsChange}
-            connectors={connectors}
-            onChangeConnectors={handleConnectorsChange}
-            plugins={plugins}
-            onChangePlugins={handlePluginsChange}
-            onNotify={notify}
-          />
-        )}
+          {(activeTab === 'video' || activeTab === 'music') && (
+            <MediaStudio
+              type={activeTab}
+              lang={lang}
+              keys={keys}
+              profile={profile}
+              skills={skills}
+              connectors={connectors}
+              plugins={plugins}
+              prompt={prompts[activeTab]}
+              onPromptChange={(v) => setTabPrompt(activeTab, v)}
+              onOpenSettings={() => switchTab('settings')}
+              onNotify={notify}
+              onAddHistory={handleAddHistory}
+            />
+          )}
 
-        {activeTab === 'profile' && (
-          <ProfileStylePanel
-            lang={lang}
-            profile={profile}
-            skills={skills}
-            onChangeProfile={handleProfileChange}
-            onSaveProfile={handleSaveProfile}
-            onOpenAvatarStudio={() => switchTab('avatar')}
-          />
-        )}
+          {activeTab === 'extensions' && (
+            <ExtensionsHub
+              lang={lang}
+              keys={keys}
+              skills={skills}
+              onChangeSkills={handleSkillsChange}
+              connectors={connectors}
+              onChangeConnectors={handleConnectorsChange}
+              plugins={plugins}
+              onChangePlugins={handlePluginsChange}
+              onNotify={notify}
+            />
+          )}
 
-        {activeTab === 'integrations' && (
-          <IntegrationsPanel
-            lang={lang}
-            keys={keys}
-            onOpenSettings={() => switchTab('settings')}
-          />
-        )}
+          {activeTab === 'profile' && (
+            <ProfileStylePanel
+              lang={lang}
+              profile={profile}
+              skills={skills}
+              onChangeProfile={handleProfileChange}
+              onSaveProfile={handleSaveProfile}
+              onOpenAvatarStudio={() => switchTab('avatar')}
+            />
+          )}
 
-        {activeTab === 'settings' && (
-          <SettingsPanel
-            lang={lang}
-            onChangeLanguage={changeLanguage}
-            keys={keys}
-            onChangeKeys={setKeys}
-            onSave={handleSaveSettings}
-            onReset={handleResetSettings}
-            onNotify={notify}
-          />
-        )}
+          {activeTab === 'integrations' && (
+            <IntegrationsPanel
+              lang={lang}
+              keys={keys}
+              onOpenSettings={() => switchTab('settings')}
+            />
+          )}
 
-        {isStudioTab && (
-          <HistoryPanel
-            lang={lang}
-            activeTab={activeTab}
-            items={history}
-            onUsePrompt={(text) => setTabPrompt(activeTab, text)}
-            onDeleteItem={handleDeleteHistory}
-            onClearAll={handleClearHistory}
-            onNotify={notify}
-          />
-        )}
+          {activeTab === 'settings' && (
+            <SettingsPanel
+              lang={lang}
+              onChangeLanguage={changeLanguage}
+              keys={keys}
+              onChangeKeys={setKeys}
+              onSave={handleSaveSettings}
+              onReset={handleResetSettings}
+              onNotify={notify}
+            />
+          )}
+
+          {isStudioTab && (
+            <HistoryPanel
+              lang={lang}
+              activeTab={activeTab}
+              items={history}
+              onUsePrompt={(text) => setTabPrompt(activeTab, text)}
+              onDeleteItem={handleDeleteHistory}
+              onClearAll={handleClearHistory}
+              onNotify={notify}
+            />
+          )}
+        </StudioErrorBoundary>
       </main>
+
+      {/* Mobile Sticky Bottom Navigation Bar (Always Visible in Android APK & Phone Browsers) */}
+      <nav
+        aria-label="Mobile Quick Navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur border-t border-slate-800 px-2 pt-1.5 android-safe-bottom"
+      >
+        <div className="grid grid-cols-5 gap-1">
+          {MOBILE_BOTTOM_NAV.map(({ id, icon: Icon, labelBn, labelEn }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => switchTab(id)}
+                className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+                  active ? 'text-indigo-300 bg-indigo-600/20' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Icon size={18} />
+                <span className="text-[10px] font-medium mt-0.5 truncate max-w-full px-0.5">
+                  {isBn ? labelBn : labelEn}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }
