@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -95,8 +95,27 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: Package named APK
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          cp android/app/build/outputs/apk/debug/app-debug.apk "OmniAI-Studio-v${VERSION}.apk"
+          echo "APK_FILE=OmniAI-Studio-v${VERSION}.apk" >> "$GITHUB_ENV"
+          echo "APP_VERSION=v${VERSION}" >> "$GITHUB_ENV"
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: OmniAI-Studio-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK_FILE }}
+
+      - name: Publish Direct Download APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${APP_VERSION}" >/dev/null 2>&1; then
+            gh release upload "${APP_VERSION}" "${APK_FILE}" --clobber
+          else
+            gh release create "${APP_VERSION}" "${APK_FILE}" \
+              --title "Omni AI Studio ${APP_VERSION} (Android APK)" \
+              --notes "Direct downloadable Android APK for Omni AI Studio ${APP_VERSION}. Tap **${APK_FILE}** below to download and install on Android. Developer: Faisal Ahamed Jewel."
+          fi
