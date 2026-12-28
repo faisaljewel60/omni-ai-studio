@@ -73,8 +73,15 @@ const INITIAL_PROMPTS = {
 };
 
 export default function App() {
-  const [lang, setLang] = useState(() => localStorage.getItem('omni_lang') || 'en');
-  const [activeTab, setActiveTab] = useState('script');
+  const [lang, setLang] = useState(() => {
+    const saved = localStorage.getItem('omni_lang');
+    if (saved) return saved;
+    if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('bn')) {
+      return 'bn-BD';
+    }
+    return 'en';
+  });
+  const [activeTab, setActiveTab] = useState('liveChat');
   const [keys, setKeys] = useState(loadApiKeys);
   const [prompts, setPrompts] = useState(INITIAL_PROMPTS);
   const [scriptMessages, setScriptMessages] = useState([]);

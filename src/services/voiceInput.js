@@ -5,52 +5,126 @@ export function isSpeechRecognitionSupported() {
   );
 }
 
-export function startUniversalVoiceInput({ lang = 'en-US', onResult, onError, onEnd }) {
+/**
+ * Starts browser speech recognition with rock-solid Bangla (bn-BD -> bn-IN -> bn) fallback,
+ * Android Chrome onresult/onend race-condition protection, and clean final transcript delivery.
+ */
+export function startUniversalVoiceInput({ lang = 'bn-BD', onResult, onError, onEnd }) {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
     onError?.('unsupported');
     return null;
   }
 
-  const recognition = new SpeechRecognition();
-  recognition.lang = lang;
-  recognition.continuous = false;
-  recognition.interimResults = true;
+  const langChain =
+    lang === 'bn-BD'
+      ? ['bn-BD', 'bn-IN', 'bn']
+      : lang === 'bn-IN'
+      ? ['bn-IN', 'bn-BD', 'bn']
+      : [lang];
 
-  recognition.onresult = (event) => {
-    let finalTranscript = '';
-    let interimTranscript = '';
+  let attemptIdx = 0;
+  let stoppedManually = false;
+  let activeRecognition = null;
+  let bestTranscript = '';
+  let endedDispatched = false;
 
-    for (let i = 0; i < event.results.length; i++) {
-      const piece = event.results[i][0]?.transcript || '';
-      if (event.results[i].isFinal) {
-        finalTranscript += piece;
-      } else {
-        interimTranscript += piece;
+  const finishOnce = () => {
+    if (endedDispatched) return;
+    endedDispatched = true;
+    onEnd?.(bestTranscript.trim());
+  };
+
+  const launch = () => {
+    const recognition = new SpeechRecognition();
+    activeRecognition = recognition;
+    recognition.lang = langChain[attemptIdx] || lang;
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      let finalTranscript = '';
+      let interimTranscript = '';
+
+      for (let i = 0; i < event.results.length; i++) {
+        const piece = event.results[i]?.[0]?.transcript || '';
+        if (event.results[i]?.isFinal) {
+          finalTranscript += piece;
+        } else {
+          interimTranscript += piece;
+        }
       }
+
+      const combined = (finalTranscript + interimTranscript).trim();
+      // Guard against Android Chrome emitting an empty interim right before onend
+      if (combined) {
+        bestTranscript = combined;
+        onResult?.({
+          text: combined,
+          isFinal: Boolean(finalTranscript) && !interimTranscript,
+        });
+      }
+    };
+
+    recognition.onerror = (e) => {
+      const code = e?.error || 'unknown';
+      if (stoppedManually) return;
+
+      // Auto-fallback bn-BD -> bn-IN -> bn if browser lacks bn-BD pack
+      if (
+        (code === 'language-not-supported' || code === 'service-not-allowed') &&
+        attemptIdx + 1 < langChain.length
+      ) {
+        attemptIdx += 1;
+        try {
+          recognition.abort();
+        } catch {
+          // ignore
+        }
+        setTimeout(() => {
+          if (!stoppedManually) launch();
+        }, 80);
+        return;
+      }
+
+      onError?.(code);
+    };
+
+    recognition.onend = () => {
+      // Only dispatch onEnd if we didn't just trigger a fallback retry
+      if (activeRecognition === recognition) {
+        finishOnce();
+      }
+    };
+
+    try {
+      recognition.start();
+    } catch (err) {
+      onError?.(err?.message || 'start-failed');
     }
-
-    onResult?.({
-      text: (finalTranscript + interimTranscript).trim(),
-      isFinal: Boolean(finalTranscript) && !interimTranscript,
-    });
   };
 
-  recognition.onerror = (e) => {
-    onError?.(e.error || 'unknown');
-  };
+  launch();
 
-  recognition.onend = () => {
-    onEnd?.();
+  return {
+    stop: () => {
+      stoppedManually = true;
+      try {
+        activeRecognition?.stop?.();
+      } catch {
+        // ignore
+      }
+    },
+    abort: () => {
+      stoppedManually = true;
+      try {
+        activeRecognition?.abort?.();
+      } catch {
+        // ignore
+      }
+    },
   };
-
-  try {
-    recognition.start();
-    return recognition;
-  } catch (err) {
-    onError?.(err?.message || 'start-failed');
-    return null;
-  }
 }
 
 function getSupportedRecorderMime() {
@@ -115,7 +189,7 @@ export async function startWhisperRecorder({ onBlobReady, onError }) {
   };
 }
 
-export async function transcribeWithWhisper(audioBlob, openAiKey, langCode = 'en') {
+export async function transcribeWithWhisper(audioBlob, openAiKey, langCode = 'bn-BD') {
   if (!openAiKey) throw new Error('OpenAI API Key is required for Whisper.');
 
   const ext = audioBlob.type?.includes('mp4')

@@ -24,13 +24,24 @@ export default function PromptComposer({
   counterMode = 'words',
 }) {
   const [voiceMode, setVoiceMode] = useState('idle'); // idle | speech | whisper | transcribing
+  const [micLang, setMicLang] = useState(() => {
+    const meta = getLanguageMeta(lang);
+    return meta.code.startsWith('bn') ? meta.speechLang : 'bn-BD';
+  });
   const speechRef = useRef(null);
   const recorderRef = useRef(null);
   const baseTextRef = useRef('');
 
   useEffect(() => {
+    const meta = getLanguageMeta(lang);
+    if (meta.code.startsWith('bn')) {
+      setMicLang(meta.speechLang);
+    }
+  }, [lang]);
+
+  useEffect(() => {
     return () => {
-      speechRef.current?.stop?.();
+      speechRef.current?.abort?.();
       recorderRef.current?.stop?.();
     };
   }, []);
@@ -63,7 +74,7 @@ export default function PromptComposer({
       onBlobReady: async (blob) => {
         setVoiceMode('transcribing');
         try {
-          const text = await transcribeWithWhisper(blob, openAiKey, lang);
+          const text = await transcribeWithWhisper(blob, openAiKey, micLang);
           if (text) {
             onChange(appendText(baseTextRef.current, text));
           }
@@ -97,12 +108,11 @@ export default function PromptComposer({
       return;
     }
 
-    const langMeta = getLanguageMeta(lang);
     baseTextRef.current = value;
     setVoiceMode('speech');
 
     const recognition = startUniversalVoiceInput({
-      lang: langMeta.speechLang,
+      lang: micLang,
       onResult: ({ text }) => {
         if (text) {
           onChange(appendText(baseTextRef.current, text));
@@ -115,12 +125,17 @@ export default function PromptComposer({
           startWhisperFlow();
           return;
         }
-        if (errCode !== 'aborted' && errCode !== 'no-speech') {
+        if (errCode === 'not-allowed' || errCode === 'audio-capture') {
+          onNotify?.('error', t(lang, 'errors.micPermission'));
+        } else if (errCode !== 'aborted' && errCode !== 'no-speech') {
           onNotify?.('error', `${t(lang, 'voiceInput')}: ${errCode}`);
         }
         setVoiceMode('idle');
       },
-      onEnd: () => {
+      onEnd: (finalText) => {
+        if (finalText) {
+          onChange(appendText(baseTextRef.current, finalText));
+        }
         speechRef.current = null;
         setVoiceMode((prev) => (prev === 'speech' ? 'idle' : prev));
       },
@@ -193,6 +208,19 @@ export default function PromptComposer({
             )}
             {voiceLabel}
           </button>
+
+          <select
+            value={micLang}
+            onChange={(e) => setMicLang(e.target.value)}
+            aria-label="Mic Language"
+            className="bg-slate-800 border border-slate-700 rounded-xl px-2 py-2 text-[11px] text-slate-200"
+          >
+            <option value="bn-BD">বাংলা (BD)</option>
+            <option value="bn-IN">বাংলা (IN)</option>
+            <option value="en-US">EN</option>
+            <option value="hi-IN">हिन्दी</option>
+            <option value="ar-AE">العربية</option>
+          </select>
 
           {onEnhancePrompt && value.trim() && !loading && (
             <button

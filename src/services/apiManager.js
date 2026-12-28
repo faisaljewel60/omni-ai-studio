@@ -1,4 +1,5 @@
 import { t } from '../i18n/translations.js';
+import { generateFreeAiReply } from './freeLiveBrain.js';
 
 const STORAGE_KEY = 'omni_ai_api_keys_v1';
 
@@ -19,6 +20,7 @@ export const DEFAULT_KEYS = {
 };
 
 export const SCRIPT_MODELS = {
+  free: [{ id: 'free-ai', label: 'Free AI (No Key Needed)' }],
   gemini: [
     { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
     { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
@@ -165,6 +167,16 @@ export async function generateScript({
   const tonePrompt = TONE_SYSTEM_PROMPTS[tone] || '';
   const systemPrompt = [tonePrompt, extraSystemContext].filter(Boolean).join('\n\n');
   const selectedModel = model || SCRIPT_MODELS[provider]?.[0]?.id;
+
+  if (provider === 'free') {
+    return generateFreeAiReply({
+      messages,
+      systemPrompt,
+      lang,
+      signal,
+      onChunk,
+    });
+  }
 
   if (provider === 'openai') {
     if (!keys.openai) throw new Error(t(lang, 'errors.missingOpenAI'));

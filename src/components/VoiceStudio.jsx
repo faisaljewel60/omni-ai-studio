@@ -18,6 +18,7 @@ import {
   stopFreeSpeech,
   pauseFreeSpeech,
   resumeFreeSpeech,
+  unlockSpeechSynthesis,
   generateFreeMp3ViaProxy,
 } from '../services/freeVoiceEngine';
 import PromptComposer from './PromptComposer';
@@ -40,10 +41,7 @@ export default function VoiceStudio({
   onAddHistory,
 }) {
   const [engine, setEngine] = useState('free'); // 'free' | 'elevenlabs'
-  const [voiceLang, setVoiceLang] = useState(() => {
-    const meta = getLanguageMeta(lang);
-    return meta.speechLang || 'bn-BD';
-  });
+  const [voiceLang, setVoiceLang] = useState('bn-BD');
   const [gender, setGender] = useState('female'); // 'male' | 'female'
   const [rate, setRate] = useState(1.0);
   const [pitch, setPitch] = useState(1.0);
@@ -123,6 +121,7 @@ export default function VoiceStudio({
     const trimmed = prompt.trim();
     if (!trimmed) return;
 
+    unlockSpeechSynthesis();
     handleStopFree();
     setSpeaking(true);
     setPaused(false);

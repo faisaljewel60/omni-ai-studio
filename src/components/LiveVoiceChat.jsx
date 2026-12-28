@@ -8,15 +8,14 @@ import {
   RotateCcw,
   User,
   Sparkles,
-  ExternalLink,
-  Settings as SettingsIcon,
   MessageSquare,
   ChevronDown,
   ChevronUp,
   Square,
   Loader2,
+  Send,
 } from 'lucide-react';
-import { t, getLanguageMeta } from '../i18n/translations';
+import { t } from '../i18n/translations';
 import { generateScript, SCRIPT_MODELS } from '../services/apiManager';
 import {
   isSpeechRecognitionSupported,
@@ -28,6 +27,7 @@ import {
   loadVoicesAsync,
   speakFreeText,
   stopFreeSpeech,
+  unlockSpeechSynthesis,
 } from '../services/freeVoiceEngine';
 import { buildPersonalizationContext } from '../services/studioStore';
 
@@ -39,35 +39,32 @@ const LIVE_LANG_OPTIONS = [
   { code: 'ar-AE', label: 'العربية (Arabic)' },
 ];
 
-const LIVE_VOICE_SYSTEM_PROMPT = `You are in a LIVE real-time voice conversation with the user.
+const LIVE_VOICE_SYSTEM_PROMPT = `You are in a LIVE real-time spoken voice conversation with the user.
 Rules for spoken replies:
-1. Reply naturally in the exact language the user spoke (if Bengali, respond in warm, clear, everyday Bangladeshi/Bengali).
-2. Listen closely to the user's problem or question, clearly explain what the issue is, and give practical, step-by-step solutions like a helpful human expert speaking face-to-face.
-3. Keep answers concise, smooth, and pleasant to listen to (typically 2 to 5 clear sentences unless the user asks for deep detail).
-4. NEVER use markdown formatting, asterisks, bullet symbols, hash headings, or URLs—write pure natural spoken prose only.`;
+1. Reply naturally in the EXACT language the user spoke (if Bengali, respond in warm, natural, everyday Bangladeshi Bengali).
+2. Listen closely to the user's problem or question, clearly explain the cause if there is a problem, and give a practical step-by-step solution like a helpful human friend speaking live.
+3. Keep answers clear, direct, and pleasant to listen to (2 to 5 natural sentences unless the user asks for more detail).
+4. NEVER use markdown formatting, asterisks, bullet symbols, hash headings, or URLs—output pure natural spoken sentences only.`;
 
 export default function LiveVoiceChat({
   lang,
   keys,
   profile,
   skills,
-  onOpenSettings,
   onNotify,
 }) {
   const [gender, setGender] = useState('female'); // ONLY 2 voices: 'male' | 'female'
-  const [speechLang, setSpeechLang] = useState(() => {
-    const meta = getLanguageMeta(lang);
-    return meta.speechLang || 'bn-BD';
-  });
+  const [speechLang, setSpeechLang] = useState('bn-BD');
   const [provider, setProvider] = useState(() => {
-    if (keys.gemini) return 'gemini';
-    if (keys.openai) return 'openai';
-    if (keys.anthropic) return 'claude';
-    return 'gemini';
+    if (keys.gemini?.trim()) return 'gemini';
+    if (keys.openai?.trim()) return 'openai';
+    if (keys.anthropic?.trim()) return 'claude';
+    return 'free';
   });
   const [autoListen, setAutoListen] = useState(true);
   const [muted, setMuted] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
+  const [quickInput, setQuickInput] = useState('');
 
   // Live session state: idle | listening | recording_whisper | thinking | speaking
   const [callActive, setCallActive] = useState(false);
@@ -88,7 +85,7 @@ export default function LiveVoiceChat({
   const recorderRef = useRef(null);
   const speechCtrlRef = useRef(null);
   const abortRef = useRef(null);
-  const heardTextRef = useRef('');
+  const sentTurnRef = useRef(false);
 
   useEffect(() => {
     loadVoicesAsync();
@@ -116,7 +113,7 @@ export default function LiveVoiceChat({
   useEffect(() => {
     return () => {
       callActiveRef.current = false;
-      recognitionRef.current?.stop?.();
+      recognitionRef.current?.abort?.();
       recorderRef.current?.stop?.();
       speechCtrlRef.current?.stop?.();
       abortRef.current?.abort();
@@ -124,14 +121,8 @@ export default function LiveVoiceChat({
     };
   }, []);
 
-  const hasAiKey = Boolean(
-    (provider === 'gemini' && keys.gemini?.trim()) ||
-      (provider === 'openai' && keys.openai?.trim()) ||
-      (provider === 'claude' && keys.anthropic?.trim())
-  );
-
   const stopAllActiveIO = () => {
-    recognitionRef.current?.stop?.();
+    recognitionRef.current?.abort?.();
     recognitionRef.current = null;
     recorderRef.current?.stop?.();
     recorderRef.current = null;
@@ -150,11 +141,11 @@ export default function LiveVoiceChat({
     setLiveCaption('');
   };
 
-  const speakResponse = (replyText) => {
+  const speakResponse = (replyText, continueListeningAfter = true) => {
     setLastAiReply(replyText);
 
     if (mutedRef.current) {
-      if (callActiveRef.current && autoListenRef.current) {
+      if (continueListeningAfter && callActiveRef.current && autoListenRef.current) {
         startListeningTurn();
       } else {
         setStatus('idle');
@@ -171,7 +162,7 @@ export default function LiveVoiceChat({
       pitch: 1.0,
       onEnd: () => {
         speechCtrlRef.current = null;
-        if (callActiveRef.current && autoListenRef.current) {
+        if (continueListeningAfter && callActiveRef.current && autoListenRef.current) {
           startListeningTurn();
         } else {
           setStatus('idle');
@@ -179,7 +170,7 @@ export default function LiveVoiceChat({
       },
       onError: () => {
         speechCtrlRef.current = null;
-        if (callActiveRef.current && autoListenRef.current) {
+        if (continueListeningAfter && callActiveRef.current && autoListenRef.current) {
           startListeningTurn();
         } else {
           setStatus('idle');
@@ -188,11 +179,13 @@ export default function LiveVoiceChat({
     });
   };
 
-  const sendSpokenTextToAi = async (spokenText) => {
+  const sendSpokenTextToAi = async (spokenText, keepCallLoop = true) => {
     const cleaned = (spokenText || '').trim();
     if (!cleaned) {
-      if (callActiveRef.current && autoListenRef.current) {
-        startListeningTurn();
+      if (keepCallLoop && callActiveRef.current && autoListenRef.current) {
+        setTimeout(() => {
+          if (callActiveRef.current) startListeningTurn();
+        }, 300);
       } else {
         setStatus('idle');
       }
@@ -216,11 +209,23 @@ export default function LiveVoiceChat({
         skills,
         category: 'script',
       });
-      const extraSystemContext = [LIVE_VOICE_SYSTEM_PROMPT, personalCtx]
+      const langHint = speechLangRef.current.startsWith('bn')
+        ? 'The user is speaking Bengali (বাংলা). Respond in natural spoken Bengali.'
+        : '';
+      const extraSystemContext = [LIVE_VOICE_SYSTEM_PROMPT, langHint, personalCtx]
         .filter(Boolean)
         .join('\n\n');
 
-      const activeProvider = providerRef.current;
+      // Use chosen provider; if a BYOK provider has no key, automatically fall back to 'free'
+      let activeProvider = providerRef.current;
+      const hasByok =
+        (activeProvider === 'gemini' && keys.gemini?.trim()) ||
+        (activeProvider === 'openai' && keys.openai?.trim()) ||
+        (activeProvider === 'claude' && keys.anthropic?.trim());
+      if (activeProvider !== 'free' && !hasByok) {
+        activeProvider = 'free';
+      }
+
       const model = SCRIPT_MODELS[activeProvider]?.[0]?.id;
 
       const reply = await generateScript({
@@ -230,18 +235,18 @@ export default function LiveVoiceChat({
         tone: 'default',
         extraSystemContext,
         keys,
-        lang,
+        lang: speechLangRef.current,
         signal: controller.signal,
       });
 
-      if (!callActiveRef.current) return;
+      if (keepCallLoop && !callActiveRef.current) return;
 
       const aiTurn = { id: `a-${Date.now()}`, role: 'assistant', content: reply };
       const updated = [...nextHistory, aiTurn];
       setHistory(updated);
       historyRef.current = updated;
 
-      speakResponse(reply);
+      speakResponse(reply, keepCallLoop);
     } catch (err) {
       if (err?.name === 'AbortError') return;
       onNotify?.('error', err?.message || 'Live voice reply failed');
@@ -253,7 +258,12 @@ export default function LiveVoiceChat({
 
   const startWhisperTurn = async () => {
     if (!keys.openai?.trim()) {
-      onNotify?.('error', t(lang, 'errors.speechUnsupported'));
+      onNotify?.(
+        'info',
+        speechLangRef.current.startsWith('bn')
+          ? 'এই ব্রাউজারে সরাসরি মাইক স্পিচ সাপোর্ট নেই। Chrome ব্রাউজার ব্যবহার করুন অথবা নিচের বক্সে লিখে পাঠান—উত্তর সরাসরি ভয়েসে শুনতে পাবেন!'
+          : 'Browser speech recognition is unavailable here. Use Chrome or type below to hear a live spoken answer!'
+      );
       endLiveCall();
       return;
     }
@@ -266,7 +276,7 @@ export default function LiveVoiceChat({
         setStatus('thinking');
         try {
           const text = await transcribeWithWhisper(blob, keys.openai, speechLangRef.current);
-          await sendSpokenTextToAi(text);
+          await sendSpokenTextToAi(text, true);
         } catch (err) {
           onNotify?.('error', err?.message || 'Whisper error');
           endLiveCall();
@@ -294,18 +304,16 @@ export default function LiveVoiceChat({
       return;
     }
 
-    heardTextRef.current = '';
+    sentTurnRef.current = false;
     setLiveCaption('');
     setStatus('listening');
 
     const rec = startUniversalVoiceInput({
       lang: speechLangRef.current,
       onResult: ({ text }) => {
-        heardTextRef.current = text;
-        setLiveCaption(text);
+        if (text) setLiveCaption(text);
       },
       onError: (errCode) => {
-        recognitionRef.current = null;
         if (!callActiveRef.current) return;
         if (errCode === 'no-speech') {
           if (autoListenRef.current) {
@@ -318,6 +326,11 @@ export default function LiveVoiceChat({
           return;
         }
         if (errCode === 'aborted') return;
+        if (errCode === 'not-allowed' || errCode === 'audio-capture') {
+          onNotify?.('error', t(lang, 'errors.micPermission'));
+          endLiveCall();
+          return;
+        }
         if (errCode === 'unsupported' || errCode === 'service-not-allowed') {
           startWhisperTurn();
           return;
@@ -325,13 +338,19 @@ export default function LiveVoiceChat({
         onNotify?.('error', `${t(lang, 'voiceInput')}: ${errCode}`);
         endLiveCall();
       },
-      onEnd: () => {
+      onEnd: (finalCapturedText) => {
         recognitionRef.current = null;
-        if (!callActiveRef.current) return;
-        const captured = heardTextRef.current.trim();
+        if (!callActiveRef.current || sentTurnRef.current) return;
+        const captured = (finalCapturedText || '').trim();
         if (captured) {
-          heardTextRef.current = '';
-          sendSpokenTextToAi(captured);
+          sentTurnRef.current = true;
+          sendSpokenTextToAi(captured, true);
+        } else if (autoListenRef.current) {
+          setTimeout(() => {
+            if (callActiveRef.current) startListeningTurn();
+          }, 400);
+        } else {
+          setStatus('idle');
         }
       },
     });
@@ -344,10 +363,8 @@ export default function LiveVoiceChat({
   };
 
   const handleStartOrOrbClick = () => {
-    if (!hasAiKey) {
-      onNotify?.('error', t(lang, 'liveChat.needAiKey'));
-      return;
-    }
+    // CRITICAL for Android Chrome & iOS Safari: unlock speechSynthesis inside user click!
+    unlockSpeechSynthesis();
 
     if (!callActive) {
       callActiveRef.current = true;
@@ -356,26 +373,34 @@ export default function LiveVoiceChat({
       return;
     }
 
-    // If Whisper recording is active, tapping the orb stops recording & sends
     if (status === 'recording_whisper') {
       recorderRef.current?.stop?.();
       recorderRef.current = null;
       return;
     }
 
-    // If AI is currently speaking, tapping orb interrupts AI and listens immediately (barge-in)
     if (status === 'speaking' || status === 'idle') {
       startListeningTurn();
       return;
     }
 
-    // If listening, stop current listening to process captured speech immediately
     if (status === 'listening') {
       recognitionRef.current?.stop?.();
     }
   };
 
+  const handleQuickSend = (e) => {
+    e.preventDefault();
+    const text = quickInput.trim();
+    if (!text || status === 'thinking') return;
+    unlockSpeechSynthesis();
+    setQuickInput('');
+    stopAllActiveIO();
+    sendSpokenTextToAi(text, callActiveRef.current);
+  };
+
   const handleTestVoice = () => {
+    unlockSpeechSynthesis();
     stopFreeSpeech();
     const sample = speechLang.startsWith('bn')
       ? gender === 'male'
@@ -397,6 +422,7 @@ export default function LiveVoiceChat({
 
   const handleReplayLast = () => {
     if (!lastAiReply) return;
+    unlockSpeechSynthesis();
     stopFreeSpeech();
     setStatus('speaking');
     speechCtrlRef.current = speakFreeText({
@@ -426,7 +452,7 @@ export default function LiveVoiceChat({
       ? 'from-violet-500 to-fuchsia-500 shadow-violet-500/40 animate-pulse'
       : status === 'speaking'
       ? 'from-indigo-500 to-sky-400 shadow-indigo-500/50 scale-105 animate-pulse'
-      : 'from-slate-800 to-slate-700 shadow-indigo-950/40 hover:from-indigo-600 hover:to-violet-600';
+      : 'from-indigo-600 to-violet-600 shadow-indigo-950/40 hover:from-indigo-500 hover:to-violet-500';
 
   return (
     <div className="space-y-5">
@@ -444,7 +470,7 @@ export default function LiveVoiceChat({
           <select
             value={speechLang}
             onChange={(e) => setSpeechLang(e.target.value)}
-            className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs"
+            className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-medium"
           >
             {LIVE_LANG_OPTIONS.map((opt) => (
               <option key={opt.code} value={opt.code}>
@@ -458,41 +484,13 @@ export default function LiveVoiceChat({
             onChange={(e) => setProvider(e.target.value)}
             className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs"
           >
-            <option value="gemini">Gemini (Free Tier)</option>
-            <option value="openai">OpenAI ChatGPT</option>
-            <option value="claude">Anthropic Claude</option>
+            <option value="free">Free AI (No Key Needed)</option>
+            <option value="gemini">Gemini (BYOK)</option>
+            <option value="openai">OpenAI (BYOK)</option>
+            <option value="claude">Claude (BYOK)</option>
           </select>
         </div>
       </div>
-
-      {/* Free Gemini Key Setup Guide if missing */}
-      {!hasAiKey && (
-        <div className="bg-amber-950/40 border border-amber-500/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1 text-xs text-amber-200 max-w-xl">
-            <p className="font-semibold">{t(lang, 'liveChat.freeKeyTitle')}</p>
-            <p className="text-amber-200/80 leading-relaxed">{t(lang, 'liveChat.freeKeyDesc')}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href="https://aistudio.google.com/apikey"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-xl text-xs text-slate-100 transition"
-            >
-              Google AI Studio (Free)
-              <ExternalLink size={12} />
-            </a>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-3 py-1.5 rounded-xl text-xs transition"
-            >
-              <SettingsIcon size={14} />
-              {t(lang, 'openSettings')}
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* 2-Voice Selector: ONLY Male & Female */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -535,7 +533,7 @@ export default function LiveVoiceChat({
       </div>
 
       {/* Main Live Voice Call Stage */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 flex flex-col items-center justify-center text-center space-y-6">
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-5">
         <button
           type="button"
           onClick={handleStartOrOrbClick}
@@ -563,7 +561,7 @@ export default function LiveVoiceChat({
           </span>
         </button>
 
-        <div className="space-y-2 max-w-lg min-h-[52px]">
+        <div className="space-y-2 max-w-lg min-h-[48px]">
           <p className="text-sm font-semibold text-indigo-300">{statusText}</p>
           {liveCaption && (
             <p className="text-xs text-slate-300 bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2">
@@ -573,7 +571,7 @@ export default function LiveVoiceChat({
         </div>
 
         {/* Call Controls */}
-        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
           {callActive ? (
             <button
               type="button"
@@ -645,7 +643,7 @@ export default function LiveVoiceChat({
           )}
         </div>
 
-        <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none pt-1">
+        <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
           <input
             type="checkbox"
             checked={autoListen}
@@ -654,9 +652,32 @@ export default function LiveVoiceChat({
           />
           {t(lang, 'liveChat.handsFree')}
         </label>
+
+        {/* Backup quick input bar so voice answers still work even if mic is blocked */}
+        <form onSubmit={handleQuickSend} className="w-full max-w-md flex items-center gap-2 pt-2">
+          <input
+            type="text"
+            value={quickInput}
+            onChange={(e) => setQuickInput(e.target.value)}
+            placeholder={
+              speechLang.startsWith('bn')
+                ? 'অথবা বাংলায় প্রশ্ন লিখে পাঠান (উত্তর ভয়েসে বলবে)...'
+                : 'Or type a question to hear a live spoken answer...'
+            }
+            className="flex-1 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2 text-xs text-slate-100 outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!quickInput.trim() || status === 'thinking'}
+            className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 p-2 rounded-xl text-white transition"
+            aria-label="Send"
+          >
+            <Send size={15} />
+          </button>
+        </form>
       </div>
 
-      {/* Optional Collapsible Transcript (Voice-first by default) */}
+      {/* Optional Collapsible Transcript */}
       <div className="bg-slate-900/70 border border-slate-800 rounded-2xl overflow-hidden">
         <button
           type="button"

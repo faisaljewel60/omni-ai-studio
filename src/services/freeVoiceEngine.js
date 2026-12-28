@@ -196,6 +196,19 @@ export function selectBestVoice({ lang = 'bn-BD', gender = 'female', voiceURI = 
   };
 }
 
+export function unlockSpeechSynthesis() {
+  if (!isSpeechSynthesisSupported()) return;
+  try {
+    const silent = new SpeechSynthesisUtterance(' ');
+    silent.volume = 0;
+    silent.rate = 2;
+    window.speechSynthesis.speak(silent);
+    window.speechSynthesis.cancel();
+  } catch {
+    // ignore
+  }
+}
+
 export function stopFreeSpeech() {
   if (isSpeechSynthesisSupported()) {
     window.speechSynthesis.cancel();
@@ -216,6 +229,7 @@ export function resumeFreeSpeech() {
 
 /**
  * Speaks text cleanly in sentence chunks using the free Web Speech Synthesis engine.
+ * Includes a Chrome keep-alive timer so longer Bangla answers never freeze mid-sentence.
  * Returns a cancel controller `{ stop }`.
  */
 export function speakFreeText({
@@ -249,10 +263,19 @@ export function speakFreeText({
 
   let cancelled = false;
   let currentIdx = 0;
+  let keepAliveId = null;
+
+  const clearKeepAlive = () => {
+    if (keepAliveId) {
+      clearInterval(keepAliveId);
+      keepAliveId = null;
+    }
+  };
 
   const speakNext = () => {
     if (cancelled) return;
     if (currentIdx >= chunks.length) {
+      clearKeepAlive();
       onEnd?.();
       return;
     }
@@ -280,21 +303,29 @@ export function speakFreeText({
         return;
       }
       cancelled = true;
+      clearKeepAlive();
       onError?.(event?.error || 'Speech playback failed');
     };
 
     window.speechSynthesis.speak(utterance);
   };
 
-  // Slight micro-delay avoids Chrome bug where cancel() + immediate speak() drops first utterance
+  // Prevent Chromium from freezing speechSynthesis after ~14 seconds
+  keepAliveId = setInterval(() => {
+    if (!cancelled && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+    }
+  }, 10000);
+
   const timer = setTimeout(() => {
     if (!cancelled) speakNext();
-  }, 40);
+  }, 45);
 
   return {
     stop: () => {
       cancelled = true;
       clearTimeout(timer);
+      clearKeepAlive();
       window.speechSynthesis.cancel();
     },
   };

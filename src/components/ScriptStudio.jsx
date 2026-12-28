@@ -46,8 +46,18 @@ export default function ScriptStudio({
   onOpenExtensions,
   onOpenProfile,
 }) {
-  const [provider, setProvider] = useState('gemini');
-  const [model, setModel] = useState(SCRIPT_MODELS.gemini[0].id);
+  const [provider, setProvider] = useState(() => {
+    if (keys.gemini?.trim()) return 'gemini';
+    if (keys.openai?.trim()) return 'openai';
+    if (keys.anthropic?.trim()) return 'claude';
+    return 'free';
+  });
+  const [model, setModel] = useState(() => {
+    if (keys.gemini?.trim()) return SCRIPT_MODELS.gemini[0].id;
+    if (keys.openai?.trim()) return SCRIPT_MODELS.openai[0].id;
+    if (keys.anthropic?.trim()) return SCRIPT_MODELS.claude[0].id;
+    return SCRIPT_MODELS.free[0].id;
+  });
   const [tone, setTone] = useState('default');
   const [streamingText, setStreamingText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -227,6 +237,7 @@ export default function ScriptStudio({
             aria-label={t(lang, 'script.provider')}
             className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium"
           >
+            <option value="free">Free AI (No Key)</option>
             <option value="gemini">Google Gemini</option>
             <option value="openai">OpenAI ChatGPT</option>
             <option value="claude">Anthropic Claude</option>

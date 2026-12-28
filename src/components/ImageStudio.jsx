@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Download, ExternalLink, Info, Send } from 'lucide-react';
+import { Download, ExternalLink, Info, Send, Sparkles } from 'lucide-react';
 import { t } from '../i18n/translations';
 import {
   IMAGE_MODELS,
@@ -8,6 +8,7 @@ import {
   sendToConnector,
 } from '../services/apiManager';
 import { buildPersonalizationContext, enhancePromptLocally } from '../services/studioStore';
+import { generateFreeGraphicCard, FREE_GRAPHIC_THEMES } from '../services/freeGraphicMaker';
 import { triggerDownload, triggerBlobDownload } from '../utils/download';
 import PromptComposer from './PromptComposer';
 
@@ -23,9 +24,10 @@ export default function ImageStudio({
   onNotify,
   onAddHistory,
 }) {
-  const [model, setModel] = useState(IMAGE_MODELS[0].id);
-  const [aspectRatio, setAspectRatio] = useState('1:1');
+  const [model, setModel] = useState(() => (keys.openai?.trim() ? IMAGE_MODELS[0].id : 'free-card'));
+  const [aspectRatio, setAspectRatio] = useState('16:9');
   const [quality, setQuality] = useState('standard');
+  const [cardTheme, setCardTheme] = useState(FREE_GRAPHIC_THEMES[0]);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const abortRef = useRef(null);
@@ -48,6 +50,24 @@ export default function ImageStudio({
     abortRef.current = controller;
 
     try {
+      if (model === 'free-card') {
+        const card = generateFreeGraphicCard({
+          prompt: trimmed,
+          aspectRatio,
+          themeId: cardTheme,
+          creatorName: profile?.displayName || 'Omni AI Studio',
+          styleLabel: profile?.interests?.[0] || 'CREATOR STUDIO',
+        });
+        setResult(card);
+        onAddHistory?.({
+          type: 'image',
+          prompt: trimmed,
+          output: card.revisedPrompt,
+          meta: `Free Graphic · ${aspectRatio}`,
+        });
+        return;
+      }
+
       const styleContext = buildPersonalizationContext({
         profile,
         skills,
@@ -136,11 +156,12 @@ export default function ImageStudio({
             value={model}
             onChange={(e) => setModel(e.target.value)}
             aria-label={t(lang, 'image.model')}
-            className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+            className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium"
           >
+            <option value="free-card">Free Thumbnail / Poster Maker (No Key)</option>
             {IMAGE_MODELS.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.label}
+                {m.label} (OpenAI Key)
               </option>
             ))}
           </select>
@@ -158,17 +179,40 @@ export default function ImageStudio({
             ))}
           </select>
 
-          <select
-            value={quality}
-            onChange={(e) => setQuality(e.target.value)}
-            aria-label={t(lang, 'image.quality')}
-            className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
-          >
-            <option value="standard">Standard</option>
-            <option value="high">HD / High</option>
-          </select>
+          {model === 'free-card' ? (
+            <select
+              value={cardTheme}
+              onChange={(e) => setCardTheme(e.target.value)}
+              className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs capitalize"
+            >
+              {FREE_GRAPHIC_THEMES.map((th) => (
+                <option key={th} value={th}>
+                  Theme: {th}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <select
+              value={quality}
+              onChange={(e) => setQuality(e.target.value)}
+              aria-label={t(lang, 'image.quality')}
+              className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+            >
+              <option value="standard">Standard</option>
+              <option value="high">HD / High</option>
+            </select>
+          )}
         </div>
       </div>
+
+      {model === 'free-card' && (
+        <p className="text-xs text-emerald-300/90 flex items-center gap-1.5">
+          <Sparkles size={13} />
+          {lang.startsWith('bn')
+            ? '১০০% ফ্রি মোড — কোনো API Key ছাড়াই বাংলা বা ইংরেজি টাইটেল লিখে ইউটিউব থাম্বনেইল, রিলস কভার ও পোস্টার তৈরি করে PNG ডাউনলোড করুন!'
+            : '100% Free Mode — type any headline to instantly generate & download YouTube thumbnails, Reels covers, and social posters with zero API key!'}
+        </p>
+      )}
 
       <PromptComposer
         lang={lang}
@@ -178,7 +222,7 @@ export default function ImageStudio({
         loading={loading}
         onGenerate={handleGenerate}
         onCancel={() => abortRef.current?.abort()}
-        onEnhancePrompt={enhancerOn ? handleEnhance : undefined}
+        onEnhancePrompt={enhancerOn && model !== 'free-card' ? handleEnhance : undefined}
         openAiKey={keys.openai}
         onNotify={onNotify}
       />
@@ -208,7 +252,7 @@ export default function ImageStudio({
             )}
 
             <div className="flex flex-wrap items-center gap-2">
-              {activeConnector && (
+              {activeConnector && !result.isDataUrl && (
                 <button
                   type="button"
                   onClick={handleSendConnector}
