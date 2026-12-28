@@ -23,9 +23,11 @@ export const DEFAULT_KEYS = {
 export const SCRIPT_MODELS = {
   free: [{ id: 'free-ai', label: 'Free AI (No Key Needed)' }],
   gemini: [
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-    { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-    { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Recommended)' },
+    { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+    { id: 'gemini-3.5-pro', label: 'Gemini 3.5 Pro' },
+    { id: 'gemini-3.0-flash', label: 'Gemini 3.0 Flash' },
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Legacy)' },
   ],
   openai: [
     { id: 'gpt-4o-mini', label: 'GPT-4o Mini' },
@@ -248,50 +250,136 @@ export async function generateScript({
       ...(systemPrompt ? { systemInstruction: { parts: [{ text: systemPrompt }] } } : {}),
     };
 
-    const useStream = Boolean(onChunk);
-    const endpoint = useStream
-      ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          selectedModel
-        )}:streamGenerateContent?alt=sse`
-      : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          selectedModel
-        )}:generateContent`;
+    const callGeminiModel = async (modelId) => {
+      const useStream = Boolean(onChunk);
+      const endpoint = useStream
+        ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelId
+          )}:streamGenerateContent?alt=sse`
+        : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelId
+          )}:generateContent`;
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': keys.gemini.trim(),
-      },
-      body: JSON.stringify(payload),
-      signal,
-    });
-
-    if (!res.ok) {
-      const errData = await safeParseJson(res, lang);
-      throw new Error(errData?.error?.message || `Gemini Error (${res.status})`);
-    }
-
-    if (useStream && res.body) {
-      let fullText = '';
-      await consumeSSEStream(
-        res,
-        (json) => {
-          const parts = json?.candidates?.[0]?.content?.parts || [];
-          for (const part of parts) {
-            if (part?.text) {
-              fullText += part.text;
-              onChunk(fullText);
-            }
-          }
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': keys.gemini.trim(),
         },
-        signal
-      );
-      return fullText || t(lang, 'errors.invalidResponse');
-    }
+        body: JSON.stringify(payload),
+        signal,
+      });
 
-    const data = await safeParseJson(res, lang);
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text || t(lang, 'errors.invalidResponse');
+      if (!res.ok) {
+        const errData = await safeParseJson(res, lang);
+        const errMsg = errData?.error?.message || `Gemini Error (${res.status})`;
+        const err = new Error(errMsg);
+        err.status = res.status;
+        throw err;
+      }
+
+      if (useStream && res.body) {
+        let fullText = '';
+        await consumeSSEStream(
+          res,
+          (json) => {
+            const parts = json?.candidates?.[0]?.content?.parts || [];
+            for (const part of parts) {
+              if (part?.text) {
+                fullText += part.text;
+                onChunk(fullText);
+              }
+            }
+          },
+          signal
+        );
+        return fullText || t(lang, 'errors.invalidResponse');
+      }
+
+      const data = await safeParseJson(res, lang);
+      return data?.candidates?.[0]?.content?.parts?.[0]?.text || t(lang, 'errors.invalidResponse');
+    };
+
+    const discoverAvailableGeminiModel = async (excludeModel) => {
+      try {
+        const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+          headers: { 'x-goog-api-key': keys.gemini.trim() },
+          signal,
+        });
+        if (!listRes.ok) return null;
+        const listData = await safeParseJson(listRes, lang);
+        const available = (listData?.models || [])
+          .filter(
+            (m) =>
+              Array.isArray(m.supportedGenerationMethods) &&
+              m.supportedGenerationMethods.includes('generateContent')
+          )
+          .map((m) => String(m.name || '').replace(/^models\//, ''))
+          .filter((name) => name && name !== excludeModel && name.startsWith('gemini'));
+
+        const preferredOrder = [
+          'gemini-3.5-flash-lite',
+          'gemini-3.5-flash',
+          'gemini-3.0-flash-lite',
+          'gemini-3.0-flash',
+          'gemini-2.5-flash-lite',
+          'gemini-2.5-flash',
+          'gemini-2.0-flash',
+        ];
+        for (const pref of preferredOrder) {
+          if (available.includes(pref)) return pref;
+        }
+        return (
+          available.find((n) => n.includes('flash-lite')) ||
+          available.find((n) => n.includes('flash')) ||
+          available[0] ||
+          null
+        );
+      } catch {
+        return null;
+      }
+    };
+
+    const cachedModel =
+      typeof sessionStorage !== 'undefined'
+        ? sessionStorage.getItem('omni_gemini_working_model')
+        : null;
+    const primaryModel =
+      !model && cachedModel ? cachedModel : selectedModel || 'gemini-3.5-flash-lite';
+
+    try {
+      const result = await callGeminiModel(primaryModel);
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('omni_gemini_working_model', primaryModel);
+      }
+      return result;
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+      const isModelIssue =
+        err?.status === 400 ||
+        err?.status === 404 ||
+        /no longer available|not found|deprecated|not supported/i.test(err?.message || '');
+
+      if (!isModelIssue) throw err;
+
+      // Extract suggested model from error message if Google explicitly names one (e.g. models/gemini-3.5-flash-lite)
+      const suggestedMatch = (err?.message || '').match(/models\/(gemini-[a-z0-9.-]+)/i);
+      const suggested =
+        suggestedMatch?.[1] && suggestedMatch[1] !== primaryModel
+          ? suggestedMatch[1]
+          : null;
+
+      const fallbackModel = suggested || (await discoverAvailableGeminiModel(primaryModel));
+      if (!fallbackModel || fallbackModel === primaryModel) {
+        throw err;
+      }
+
+      const retryResult = await callGeminiModel(fallbackModel);
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('omni_gemini_working_model', fallbackModel);
+      }
+      return retryResult;
+    }
   }
 
   if (provider === 'claude') {
