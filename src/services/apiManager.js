@@ -1,5 +1,5 @@
 import { t } from '../i18n/translations.js';
-import { generateFreeAiReply } from './freeLiveBrain.js';
+import { generateFreeAiReply, THINKING_ADVISOR_PROMPT } from './freeLiveBrain.js';
 
 const STORAGE_KEY = 'omni_ai_api_keys_v1';
 
@@ -9,6 +9,7 @@ export const DEFAULT_KEYS = {
   gemini: '',
   elevenlabs: '',
   elevenVoiceId: '21m00Tcm4TlvDq8ikWAM',
+  removebg: '',
   proxyBase: '',
   proxySecret: '',
   videoEndpoint: '',
@@ -158,6 +159,7 @@ export async function generateScript({
   model,
   messages,
   tone = 'default',
+  thinkingMode = false,
   extraSystemContext = '',
   keys,
   lang = 'en',
@@ -165,7 +167,13 @@ export async function generateScript({
   onChunk,
 }) {
   const tonePrompt = TONE_SYSTEM_PROMPTS[tone] || '';
-  const systemPrompt = [tonePrompt, extraSystemContext].filter(Boolean).join('\n\n');
+  const systemPrompt = [
+    thinkingMode ? THINKING_ADVISOR_PROMPT : '',
+    tonePrompt,
+    extraSystemContext,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
   const selectedModel = model || SCRIPT_MODELS[provider]?.[0]?.id;
 
   if (provider === 'free') {
@@ -173,6 +181,7 @@ export async function generateScript({
       messages,
       systemPrompt,
       lang,
+      thinkingMode,
       signal,
       onChunk,
     });

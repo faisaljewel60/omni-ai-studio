@@ -20,6 +20,7 @@ const FIELD_SECTIONS = [
       { key: 'anthropic', secret: true, placeholderKey: 'key' },
       { key: 'elevenlabs', secret: true, testTarget: 'elevenlabs', placeholderKey: 'key' },
       { key: 'elevenVoiceId', secret: false, placeholderKey: 'voiceId' },
+      { key: 'removebg', secret: true, placeholderKey: 'key' },
     ],
   },
   {

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Download, ExternalLink, Info, Send, Sparkles } from 'lucide-react';
+import { Download, ExternalLink, Info, Send, Sparkles, Scissors, Image as ImageIcon } from 'lucide-react';
 import { t } from '../i18n/translations';
 import {
   IMAGE_MODELS,
@@ -11,6 +11,7 @@ import { buildPersonalizationContext, enhancePromptLocally } from '../services/s
 import { generateFreeGraphicCard, FREE_GRAPHIC_THEMES } from '../services/freeGraphicMaker';
 import { triggerDownload, triggerBlobDownload } from '../utils/download';
 import PromptComposer from './PromptComposer';
+import BackgroundRemover from './BackgroundRemover';
 
 export default function ImageStudio({
   lang,
@@ -24,13 +25,20 @@ export default function ImageStudio({
   onNotify,
   onAddHistory,
 }) {
-  const [model, setModel] = useState(() => (keys.openai?.trim() ? IMAGE_MODELS[0].id : 'free-card'));
-  const [aspectRatio, setAspectRatio] = useState('16:9');
+  const [subMode, setSubMode] = useState('generate'); // 'generate' | 'bgremove'
+  const [model, setModel] = useState(() => (keys.openai?.trim() ? IMAGE_MODELS[0].id : 'free-ai-image'));
+  const [aspectRatio, setAspectRatio] = useState('1:1');
   const [quality, setQuality] = useState('standard');
   const [cardTheme, setCardTheme] = useState(FREE_GRAPHIC_THEMES[0]);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const abortRef = useRef(null);
+
+  useEffect(() => {
+    if (keys.openai?.trim() && model === 'free-ai-image') {
+      setModel(IMAGE_MODELS[0].id);
+    }
+  }, [keys.openai]);
 
   useEffect(() => {
     return () => {
@@ -41,6 +49,37 @@ export default function ImageStudio({
   const enhancerOn = Boolean(plugins?.some((p) => p.id === 'plugin-prompt-enhancer' && p.enabled));
   const activeConnector = (connectors || []).find((c) => c.enabled && c.url?.trim());
 
+  const loadFreePollinationsImage = (fullPrompt, ratio) => {
+    return new Promise((resolve, reject) => {
+      const dims =
+        ratio === '16:9'
+          ? { w: 1024, h: 576 }
+          : ratio === '9:16'
+          ? { w: 576, h: 1024 }
+          : { w: 768, h: 768 };
+      const seed = Math.floor(Math.random() * 100000);
+      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(
+        fullPrompt.slice(0, 600)
+      )}?width=${dims.w}&height=${dims.h}&nologo=true&seed=${seed}`;
+
+      const img = new Image();
+      const timeout = setTimeout(() => {
+        img.src = '';
+        reject(new Error('Free AI image server busy'));
+      }, 16000);
+
+      img.onload = () => {
+        clearTimeout(timeout);
+        resolve({ url, revisedPrompt: `Free AI Image (${dims.w}×${dims.h})`, isDataUrl: false });
+      };
+      img.onerror = () => {
+        clearTimeout(timeout);
+        reject(new Error('Free AI image server temporarily unavailable'));
+      };
+      img.src = url;
+    });
+  };
+
   const handleGenerate = async () => {
     const trimmed = prompt.trim();
     if (!trimmed || loading) return;
@@ -50,6 +89,12 @@ export default function ImageStudio({
     abortRef.current = controller;
 
     try {
+      const styleContext = buildPersonalizationContext({
+        profile,
+        skills,
+        category: 'image',
+      });
+
       if (model === 'free-card') {
         const card = generateFreeGraphicCard({
           prompt: trimmed,
@@ -68,11 +113,39 @@ export default function ImageStudio({
         return;
       }
 
-      const styleContext = buildPersonalizationContext({
-        profile,
-        skills,
-        category: 'image',
-      });
+      if (model === 'free-ai-image') {
+        try {
+          const combined = styleContext
+            ? `${trimmed}, ${styleContext.replace(/\n+/g, ', ')}`
+            : trimmed;
+          const freeImg = await loadFreePollinationsImage(combined, aspectRatio);
+          setResult(freeImg);
+          onAddHistory?.({
+            type: 'image',
+            prompt: trimmed,
+            output: freeImg.revisedPrompt,
+            meta: `Free AI Image · ${aspectRatio}`,
+          });
+          return;
+        } catch {
+          // Automatic seamless fallback to instant offline visual card so user ALWAYS gets a result
+          const fallbackCard = generateFreeGraphicCard({
+            prompt: trimmed,
+            aspectRatio,
+            themeId: cardTheme,
+            creatorName: profile?.displayName || 'Omni AI Studio',
+            styleLabel: 'FREE VISUAL STUDIO',
+          });
+          setResult(fallbackCard);
+          onNotify?.(
+            'info',
+            lang.startsWith('bn')
+              ? 'ফ্রি অনলাইন AI ইমেজ সার্ভার এখন ব্যস্ত থাকায় অটো ফ্রি ভিজ্যুয়াল কার্ড তৈরি করে দেওয়া হয়েছে!'
+              : 'Free online AI image server is busy right now — generated an instant free visual card instead!'
+          );
+          return;
+        }
+      }
 
       const img = await generateImage({
         prompt: trimmed,
@@ -151,139 +224,161 @@ export default function ImageStudio({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-bold">{t(lang, 'tabs.image')}</h2>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            aria-label={t(lang, 'image.model')}
-            className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium"
+        <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1">
+          <button
+            type="button"
+            onClick={() => setSubMode('generate')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
+              subMode === 'generate' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+            }`}
           >
-            <option value="free-card">Free Thumbnail / Poster Maker (No Key)</option>
-            {IMAGE_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label} (OpenAI Key)
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={aspectRatio}
-            onChange={(e) => setAspectRatio(e.target.value)}
-            aria-label={t(lang, 'image.size')}
-            className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+            <ImageIcon size={13} />
+            {t(lang, 'bgRemove.tabGenerate')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubMode('bgremove')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
+              subMode === 'bgremove' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-slate-200'
+            }`}
           >
-            {IMAGE_ASPECT_RATIOS.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-
-          {model === 'free-card' ? (
-            <select
-              value={cardTheme}
-              onChange={(e) => setCardTheme(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs capitalize"
-            >
-              {FREE_GRAPHIC_THEMES.map((th) => (
-                <option key={th} value={th}>
-                  Theme: {th}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <select
-              value={quality}
-              onChange={(e) => setQuality(e.target.value)}
-              aria-label={t(lang, 'image.quality')}
-              className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
-            >
-              <option value="standard">Standard</option>
-              <option value="high">HD / High</option>
-            </select>
-          )}
+            <Scissors size={13} />
+            {t(lang, 'bgRemove.tabRemove')}
+          </button>
         </div>
       </div>
 
-      {model === 'free-card' && (
-        <p className="text-xs text-emerald-300/90 flex items-center gap-1.5">
-          <Sparkles size={13} />
-          {lang.startsWith('bn')
-            ? '১০০% ফ্রি মোড — কোনো API Key ছাড়াই বাংলা বা ইংরেজি টাইটেল লিখে ইউটিউব থাম্বনেইল, রিলস কভার ও পোস্টার তৈরি করে PNG ডাউনলোড করুন!'
-            : '100% Free Mode — type any headline to instantly generate & download YouTube thumbnails, Reels covers, and social posters with zero API key!'}
-        </p>
-      )}
+      {subMode === 'bgremove' ? (
+        <BackgroundRemover lang={lang} keys={keys} onNotify={onNotify} />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              aria-label={t(lang, 'image.model')}
+              className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium"
+            >
+              <option value="free-ai-image">Free AI Image (No Key · Auto-Fallback)</option>
+              <option value="free-card">Free Instant Visual Card (100% Offline)</option>
+              {IMAGE_MODELS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label} (OpenAI Pro)
+                </option>
+              ))}
+            </select>
 
-      <PromptComposer
-        lang={lang}
-        value={prompt}
-        onChange={onPromptChange}
-        placeholder={t(lang, 'imagePlaceholder')}
-        loading={loading}
-        onGenerate={handleGenerate}
-        onCancel={() => abortRef.current?.abort()}
-        onEnhancePrompt={enhancerOn && model !== 'free-card' ? handleEnhance : undefined}
-        openAiKey={keys.openai}
-        onNotify={onNotify}
-      />
+            <select
+              value={aspectRatio}
+              onChange={(e) => setAspectRatio(e.target.value)}
+              aria-label={t(lang, 'image.size')}
+              className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+            >
+              {IMAGE_ASPECT_RATIOS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
 
-      {result && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-          <img
-            src={result.url}
-            alt="Generated visual"
-            className="rounded-xl max-w-full max-h-[560px] mx-auto object-contain bg-slate-950"
+            {model === 'free-card' ? (
+              <select
+                value={cardTheme}
+                onChange={(e) => setCardTheme(e.target.value)}
+                className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs capitalize"
+              >
+                {FREE_GRAPHIC_THEMES.map((th) => (
+                  <option key={th} value={th}>
+                    Theme: {th}
+                  </option>
+                ))}
+              </select>
+            ) : model !== 'free-ai-image' ? (
+              <select
+                value={quality}
+                onChange={(e) => setQuality(e.target.value)}
+                aria-label={t(lang, 'image.quality')}
+                className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+              >
+                <option value="standard">Standard</option>
+                <option value="high">HD / High</option>
+              </select>
+            ) : null}
+          </div>
+
+          <PromptComposer
+            lang={lang}
+            value={prompt}
+            onChange={onPromptChange}
+            placeholder={t(lang, 'imagePlaceholder')}
+            loading={loading}
+            onGenerate={handleGenerate}
+            onCancel={() => abortRef.current?.abort()}
+            onEnhancePrompt={enhancerOn && model !== 'free-card' ? handleEnhance : undefined}
+            openAiKey={keys.openai}
+            onNotify={onNotify}
           />
 
-          {result.revisedPrompt && (
-            <p className="text-xs text-slate-400 bg-slate-950/70 rounded-xl p-3">
-              {result.revisedPrompt}
-            </p>
-          )}
+          {result && (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <img
+                src={result.url}
+                alt="Generated visual"
+                className="rounded-xl max-w-full max-h-[560px] mx-auto object-contain bg-slate-950"
+              />
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-            {!result.isDataUrl ? (
-              <span className="text-[11px] text-amber-300/90 flex items-center gap-1.5">
-                <Info size={13} />
-                {t(lang, 'image.expireNote')}
-              </span>
-            ) : (
-              <span />
-            )}
+              {result.revisedPrompt && (
+                <p className="text-xs text-slate-400 bg-slate-950/70 rounded-xl p-3 flex items-center gap-2">
+                  <Sparkles size={13} className="text-indigo-400 shrink-0" />
+                  <span>{result.revisedPrompt}</span>
+                </p>
+              )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              {activeConnector && !result.isDataUrl && (
-                <button
-                  type="button"
-                  onClick={handleSendConnector}
-                  className="flex items-center gap-1.5 bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 px-3 py-1.5 rounded-xl text-xs transition"
-                >
-                  <Send size={13} />
-                  {activeConnector.name}
-                </button>
-              )}
-              {!result.isDataUrl && (
-                <a
-                  href={result.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-xl text-xs text-slate-200 transition"
-                >
-                  <ExternalLink size={13} />
-                  Open
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={handleDownload}
-                className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 rounded-xl text-xs font-medium text-white transition"
-              >
-                <Download size={14} />
-                {t(lang, 'download')} PNG
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                {!result.isDataUrl ? (
+                  <span className="text-[11px] text-amber-300/90 flex items-center gap-1.5">
+                    <Info size={13} />
+                    {t(lang, 'image.expireNote')}
+                  </span>
+                ) : (
+                  <span />
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeConnector && !result.isDataUrl && (
+                    <button
+                      type="button"
+                      onClick={handleSendConnector}
+                      className="flex items-center gap-1.5 bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 px-3 py-1.5 rounded-xl text-xs transition"
+                    >
+                      <Send size={13} />
+                      {activeConnector.name}
+                    </button>
+                  )}
+                  {!result.isDataUrl && (
+                    <a
+                      href={result.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-xl text-xs text-slate-200 transition"
+                    >
+                      <ExternalLink size={13} />
+                      Open
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 rounded-xl text-xs font-medium text-white transition"
+                  >
+                    <Download size={14} />
+                    {t(lang, 'download')} PNG
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          )}
+        </>
       )}
     </div>
   );

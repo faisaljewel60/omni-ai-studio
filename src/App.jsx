@@ -4,6 +4,7 @@ import {
   Phone,
   Mic,
   Image,
+  LayoutTemplate,
   Video,
   Music,
   UserCircle2,
@@ -42,6 +43,7 @@ import ScriptStudio from './components/ScriptStudio';
 import LiveVoiceChat from './components/LiveVoiceChat';
 import VoiceStudio from './components/VoiceStudio';
 import ImageStudio from './components/ImageStudio';
+import ThumbnailStudio from './components/ThumbnailStudio';
 import MediaStudio from './components/MediaStudio';
 import AvatarStudio from './components/AvatarStudio';
 import ExtensionsHub from './components/ExtensionsHub';
@@ -54,6 +56,7 @@ const NAV_ITEMS = [
   { id: 'liveChat', icon: Phone },
   { id: 'script', icon: FileText },
   { id: 'voice', icon: Mic },
+  { id: 'thumbnail', icon: LayoutTemplate },
   { id: 'image', icon: Image },
   { id: 'avatar', icon: UserCircle2 },
   { id: 'video', icon: Video },
@@ -199,7 +202,7 @@ export default function App() {
     notify('info', t(lang, 'avatar.useInVideo'));
   };
 
-  const isStudioTab = ['script', 'voice', 'image', 'video', 'music'].includes(activeTab);
+  const isStudioTab = ['script', 'voice', 'thumbnail', 'image', 'video', 'music'].includes(activeTab);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row font-sans safe-area-shell">
@@ -354,6 +357,16 @@ export default function App() {
             prompt={prompts.voice}
             onPromptChange={(v) => setTabPrompt('voice', v)}
             onOpenSettings={() => switchTab('settings')}
+            onNotify={notify}
+            onAddHistory={handleAddHistory}
+          />
+        )}
+
+        {activeTab === 'thumbnail' && (
+          <ThumbnailStudio
+            lang={lang}
+            keys={keys}
+            profile={profile}
             onNotify={notify}
             onAddHistory={handleAddHistory}
           />

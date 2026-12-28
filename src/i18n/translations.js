@@ -1,5 +1,6 @@
 import { EXTRA_TRANSLATIONS } from './extraTranslations.js';
 import { VOICE_LIVE_TRANSLATIONS } from './voiceLiveTranslations.js';
+import { THUMB_BG_TRANSLATIONS } from './thumbBgTranslations.js';
 
 export const LANGUAGES = [
   { code: 'en', label: 'English (Default)', speechLang: 'en-US', dir: 'ltr' },
@@ -592,15 +593,27 @@ TRANSLATIONS['bn-IN'] = { ...TRANSLATIONS['bn-BD'] };
 for (const code of Object.keys(TRANSLATIONS)) {
   const extra = EXTRA_TRANSLATIONS[code] || EXTRA_TRANSLATIONS.en;
   const vl = VOICE_LIVE_TRANSLATIONS[code] || VOICE_LIVE_TRANSLATIONS.en;
+  const tb = THUMB_BG_TRANSLATIONS[code] || THUMB_BG_TRANSLATIONS.en;
   TRANSLATIONS[code] = {
     ...TRANSLATIONS[code],
     ...extra,
     voiceExtra: vl.voiceExtra,
     liveChat: vl.liveChat,
+    thinking: tb.thinking,
+    bgRemove: tb.bgRemove,
+    thumb: tb.thumb,
+    settings: {
+      ...TRANSLATIONS[code].settings,
+      fields: {
+        ...TRANSLATIONS[code].settings.fields,
+        removebg: tb.removebgField,
+      },
+    },
     tabs: {
       ...TRANSLATIONS[code].tabs,
       ...(extra.tabsExtra || {}),
       liveChat: vl.tabLiveChat,
+      thumbnail: tb.tabThumbnail,
     },
   };
 }
