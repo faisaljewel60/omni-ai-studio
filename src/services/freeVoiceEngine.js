@@ -1,64 +1,46 @@
 /**
- * Universal Free Voice Engine (Speaker & Earphone Guaranteed — Zero Paid API!)
- * Primary Engine: Real HTML5 <audio> Bangla/Multilingual MP3 Stream
- *   - Works on EVERY phone speaker, wired earphone & Bluetooth earbud (Chrome, Samsung Internet,
- *     Safari, Firefox, Android APK) even when the device has NO Bangla TTS pack installed!
- *   - Unlocks a single persistent <audio> element synchronously on the user's first tap so
- *     async AI replies play out loud automatically on mobile browsers.
- *   - Supports distinct Male (deep warm pitch) & Female (natural clear pitch) voices.
- * Fallback Engine: Native Web Speech Synthesis (used automatically if offline).
+ * Universal Free Voice Engine v3.6 (Speaker & Earphone Guaranteed — Zero Paid API!)
+ * - Supports binding directly to a real DOM-mounted <audio controls playsInline> element
+ *   so Samsung Internet, Android Chrome, Safari & Bluetooth earphones NEVER drop autoplay.
+ * - Fixes the unlock-vs-stop race condition (stopFreeSpeech never aborts an active silent WAV unlock).
+ * - Adds clean 350ms Bluetooth earphone HFP->A2DP focus handoff option after mic recording stops.
+ * - Distinct Male (warm deep pitch) & Female (natural crisp pitch) voice tuning.
+ * - Automatic offline fallback to native Web Speech Synthesis.
  */
 
 const SILENT_WAV_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 const MALE_HINTS = [
-  'pradeep',
-  'bashkar',
-  'male',
-  'man',
-  'david',
-  'mark',
-  'guy',
-  'daniel',
-  'alex',
-  'rishi',
-  'madhur',
-  'hamed',
-  'hamdan',
-  'prabhat',
-  'arjun',
+  'pradeep', 'bashkar', 'male', 'man', 'david', 'mark', 'guy', 'daniel',
+  'alex', 'rishi', 'madhur', 'hamed', 'hamdan', 'prabhat', 'arjun',
 ];
 
 const FEMALE_HINTS = [
-  'nabanita',
-  'tanishaa',
-  'female',
-  'woman',
-  'zira',
-  'samantha',
-  'aria',
-  'jenny',
-  'swara',
-  'kalpana',
-  'fatima',
-  'zariyah',
-  'heera',
-  'neerja',
+  'nabanita', 'tanishaa', 'female', 'woman', 'zira', 'samantha', 'aria',
+  'jenny', 'swara', 'kalpana', 'fatima', 'zariyah', 'heera', 'neerja',
 ];
 
-let sharedAudio = null;
+let domAudioEl = null;
+let fallbackAudioEl = null;
 let activeCancelFn = null;
+let isUnlockingAudio = false;
+let isAudioUnlocked = false;
+
+export function registerSharedAudioElement(el) {
+  domAudioEl = el || null;
+}
 
 function getSharedAudio() {
+  if (domAudioEl) return domAudioEl;
   if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
-  if (!sharedAudio) {
-    sharedAudio = new Audio();
-    sharedAudio.preload = 'auto';
-    sharedAudio.setAttribute('playsinline', 'true');
-    sharedAudio.setAttribute('webkit-playsinline', 'true');
+  if (!fallbackAudioEl) {
+    fallbackAudioEl = new Audio();
+    fallbackAudioEl.preload = 'auto';
+    fallbackAudioEl.setAttribute('playsinline', 'true');
+    fallbackAudioEl.setAttribute('webkit-playsinline', 'true');
   }
-  return sharedAudio;
+  return fallbackAudioEl;
 }
 
 export function isSpeechSynthesisSupported() {
@@ -125,7 +107,6 @@ export function loadVoicesAsync(timeoutMs = 1200) {
       resolve(existing);
       return;
     }
-
     let settled = false;
     const finish = () => {
       if (settled) return;
@@ -178,24 +159,43 @@ export function selectBestVoice({ lang = 'bn-BD', gender = 'female', voiceURI = 
 }
 
 /**
- * Unlocks the persistent HTML5 <audio> element synchronously inside a user tap gesture.
- * After this runs once, async AI responses play reliably over phone speakers & earphones!
+ * Unlocks the persistent DOM <audio> element & Web Audio context synchronously inside a user tap.
+ * Protected by `isUnlockingAudio` so `stopFreeSpeech()` immediately afterward NEVER aborts the unlock!
  */
 export function unlockSpeechSynthesis() {
+  // Also wake AudioContext for Android Bluetooth/earphone routing
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      setTimeout(() => ctx.close().catch(() => {}), 500);
+    }
+  } catch {
+    // ignore
+  }
+
   const audio = getSharedAudio();
-  if (audio) {
+  if (audio && !isAudioUnlocked) {
     try {
+      isUnlockingAudio = true;
       audio.muted = false;
       audio.volume = 1.0;
-      if (audio.paused) {
-        audio.src = SILENT_WAV_URI;
-        const p = audio.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(() => {});
-        }
+      audio.src = SILENT_WAV_URI;
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          isAudioUnlocked = true;
+          isUnlockingAudio = false;
+        }).catch(() => {
+          isUnlockingAudio = false;
+        });
+      } else {
+        isAudioUnlocked = true;
+        isUnlockingAudio = false;
       }
     } catch {
-      // ignore
+      isUnlockingAudio = false;
     }
   }
 
@@ -209,17 +209,19 @@ export function unlockSpeechSynthesis() {
   }
 }
 
-export function stopFreeSpeech() {
+export function stopFreeSpeech({ preserveUnlock = false } = {}) {
   if (activeCancelFn) {
     const fn = activeCancelFn;
     activeCancelFn = null;
     fn();
   }
   const audio = getSharedAudio();
-  if (audio) {
+  if (audio && !(preserveUnlock && isUnlockingAudio)) {
     try {
-      audio.pause();
-      audio.currentTime = 0;
+      if (audio.src !== SILENT_WAV_URI) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
     } catch {
       // ignore
     }
@@ -235,7 +237,7 @@ export function stopFreeSpeech() {
 
 export function pauseFreeSpeech() {
   const audio = getSharedAudio();
-  if (audio && !audio.paused) {
+  if (audio && !audio.paused && audio.src !== SILENT_WAV_URI) {
     audio.pause();
   }
   if (isSpeechSynthesisSupported() && window.speechSynthesis.speaking) {
@@ -264,13 +266,11 @@ function buildFreeTtsUrls(chunkText, langCode) {
 
 function applyAudioVoiceTuning(audio, { gender, rate, pitch }) {
   const isMale = gender === 'male';
-  // Male voice uses gentle pitch-shift down (preservesPitch = false) for warm deep masculine timbre;
-  // Female voice keeps crystal-clear natural timbre (preservesPitch = true).
   const userRate = Math.max(0.75, Math.min(1.35, Number(rate) || 1.0));
   const userPitch = Number(pitch) || 1.0;
 
   if (isMale) {
-    const maleRate = Math.max(0.8, Math.min(1.12, userRate * 0.87 * (0.95 + (userPitch - 1) * 0.25)));
+    const maleRate = Math.max(0.82, Math.min(1.12, userRate * 0.87 * (0.95 + (userPitch - 1) * 0.25)));
     audio.preservesPitch = false;
     audio.mozPreservesPitch = false;
     audio.webkitPreservesPitch = false;
@@ -369,8 +369,8 @@ function speakViaBrowserTts({
 }
 
 /**
- * Speaks text out loud over phone speakers & earphones using real HTML5 <audio> MP3 playback
- * (with automatic fallback to native Web Speech Synthesis if offline or if manual device voice is chosen).
+ * Speaks text out loud over phone speakers & earphones using real DOM-mounted HTML5 <audio> MP3 playback.
+ * Supports `startDelayMs` (e.g. 350ms after mic closes so Bluetooth earphones switch HFP -> A2DP cleanly).
  */
 export function speakFreeText({
   text,
@@ -379,6 +379,7 @@ export function speakFreeText({
   voiceURI = '',
   rate = 1.0,
   pitch = 1.0,
+  startDelayMs = 0,
   onStart,
   onChunkChange,
   onEnd,
@@ -392,19 +393,9 @@ export function speakFreeText({
     return { stop: () => {} };
   }
 
-  // If user explicitly picked a specific installed device voice, use native SpeechSynthesis
   if (voiceURI) {
     const ctrl = speakViaBrowserTts({
-      chunks,
-      lang,
-      gender,
-      voiceURI,
-      rate,
-      pitch,
-      onStart,
-      onChunkChange,
-      onEnd,
-      onError,
+      chunks, lang, gender, voiceURI, rate, pitch, onStart, onChunkChange, onEnd, onError,
     });
     activeCancelFn = ctrl.stop;
     return ctrl;
@@ -413,26 +404,18 @@ export function speakFreeText({
   const audio = getSharedAudio();
   if (!audio || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
     const ctrl = speakViaBrowserTts({
-      chunks,
-      lang,
-      gender,
-      voiceURI,
-      rate,
-      pitch,
-      onStart,
-      onChunkChange,
-      onEnd,
-      onError,
+      chunks, lang, gender, voiceURI, rate, pitch, onStart, onChunkChange, onEnd, onError,
     });
     activeCancelFn = ctrl.stop;
     return ctrl;
   }
 
   let cancelled = false;
-  let chunkIdx = 0;
+  let delayTimer = null;
   let fallbackCtrl = null;
 
   const detachAudioHandlers = () => {
+    audio.onloadedmetadata = null;
     audio.onplaying = null;
     audio.onended = null;
     audio.onerror = null;
@@ -440,6 +423,7 @@ export function speakFreeText({
 
   const stop = () => {
     cancelled = true;
+    clearTimeout(delayTimer);
     detachAudioHandlers();
     try {
       audio.pause();
@@ -465,7 +449,6 @@ export function speakFreeText({
     const url = urls[mirrorIndex];
 
     if (!url) {
-      // Both MP3 mirrors failed (e.g. offline/firewall) -> seamless fallback to browser TTS
       detachAudioHandlers();
       fallbackCtrl = speakViaBrowserTts({
         chunks: chunks.slice(index),
@@ -476,11 +459,7 @@ export function speakFreeText({
         pitch,
         onStart: index === 0 ? onStart : undefined,
         onChunkChange: (info) =>
-          onChunkChange?.({
-            index: index + info.index,
-            total: chunks.length,
-            text: info.text,
-          }),
+          onChunkChange?.({ index: index + info.index, total: chunks.length, text: info.text }),
         onEnd: () => {
           activeCancelFn = null;
           onEnd?.();
@@ -493,18 +472,24 @@ export function speakFreeText({
     audio.muted = false;
     audio.volume = 1.0;
     audio.src = url;
+    audio.load();
     applyAudioVoiceTuning(audio, { gender, rate, pitch });
+
+    audio.onloadedmetadata = () => {
+      if (!cancelled) applyAudioVoiceTuning(audio, { gender, rate, pitch });
+    };
 
     audio.onplaying = () => {
       if (cancelled) return;
+      applyAudioVoiceTuning(audio, { gender, rate, pitch });
+      isAudioUnlocked = true;
       if (index === 0) onStart?.();
       onChunkChange?.({ index, total: chunks.length, text: chunkText });
     };
 
     audio.onended = () => {
       if (cancelled) return;
-      chunkIdx = index + 1;
-      playChunk(chunkIdx, 0);
+      playChunk(index + 1, 0);
     };
 
     audio.onerror = () => {
@@ -517,7 +502,6 @@ export function speakFreeText({
       playPromise.catch((err) => {
         if (cancelled) return;
         if (err?.name === 'NotAllowedError') {
-          // Autoplay blocked -> try browser TTS or cleanly surface end so user can tap Play
           detachAudioHandlers();
           onError?.('autoplay-blocked');
         } else {
@@ -527,13 +511,17 @@ export function speakFreeText({
     }
   };
 
-  playChunk(0, 0);
+  if (startDelayMs > 0) {
+    delayTimer = setTimeout(() => {
+      if (!cancelled) playChunk(0, 0);
+    }, startDelayMs);
+  } else {
+    playChunk(0, 0);
+  }
+
   return { stop };
 }
 
-/**
- * Generates a real downloadable MP3 file for free using the Cloudflare Worker /free-tts proxy
- */
 export async function generateFreeMp3ViaProxy({
   text,
   lang = 'bn',
@@ -542,14 +530,10 @@ export async function generateFreeMp3ViaProxy({
   onProgress,
 }) {
   const proxyBase = keys.proxyBase?.trim();
-  if (!proxyBase) {
-    throw new Error('NO_PROXY');
-  }
+  if (!proxyBase) throw new Error('NO_PROXY');
 
   const chunks = splitTextIntoChunks(text, 160);
-  if (chunks.length === 0) {
-    throw new Error('Text is empty.');
-  }
+  if (chunks.length === 0) throw new Error('Text is empty.');
 
   const ttsLang = lang.split('-')[0].toLowerCase() || 'bn';
   const buffers = [];
@@ -560,13 +544,10 @@ export async function generateFreeMp3ViaProxy({
       abortErr.name = 'AbortError';
       throw abortErr;
     }
-
     onProgress?.({ current: i + 1, total: chunks.length });
 
     const headers = { 'Content-Type': 'application/json' };
-    if (keys.proxySecret?.trim()) {
-      headers['x-proxy-secret'] = keys.proxySecret.trim();
-    }
+    if (keys.proxySecret?.trim()) headers['x-proxy-secret'] = keys.proxySecret.trim();
 
     const res = await fetch(`${proxyBase.replace(/\/$/, '')}/free-tts`, {
       method: 'POST',

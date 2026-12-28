@@ -21,6 +21,7 @@ import {
 import { t } from '../i18n/translations';
 import { SCRIPT_MODELS, generateScript, sendToConnector } from '../services/apiManager';
 import { parseThinkingReply } from '../services/freeLiveBrain';
+import { buildMemoryContext, learnFromInteraction, getSmartSuggestions } from '../services/memoryEngine';
 import {
   buildPersonalizationContext,
   convertScriptToSrt,
@@ -50,40 +51,21 @@ export default function ScriptStudio({
   onOpenExtensions,
   onOpenProfile,
 }) {
-  const [provider, setProvider] = useState(() => {
-    if (keys.gemini?.trim()) return 'gemini';
-    if (keys.openai?.trim()) return 'openai';
-    if (keys.anthropic?.trim()) return 'claude';
-    return 'free';
-  });
-  const [model, setModel] = useState(() => {
-    if (keys.gemini?.trim()) return SCRIPT_MODELS.gemini[0].id;
-    if (keys.openai?.trim()) return SCRIPT_MODELS.openai[0].id;
-    if (keys.anthropic?.trim()) return SCRIPT_MODELS.claude[0].id;
-    return SCRIPT_MODELS.free[0].id;
-  });
+  // Always default to Free Zero-API AI on load/refresh; user can manually switch to BYOK anytime
+  const [provider, setProvider] = useState('free');
+  const [model, setModel] = useState(SCRIPT_MODELS.free[0].id);
   const [tone, setTone] = useState('default');
   const [thinkingMode, setThinkingMode] = useState(true);
   const [openThinkingIds, setOpenThinkingIds] = useState({});
   const [streamingText, setStreamingText] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
+  const [suggestions, setSuggestions] = useState(() => getSmartSuggestions('script', lang));
   const abortRef = useRef(null);
 
-  // Auto-upgrade from 'free' when user adds a Pro API key in Settings
   useEffect(() => {
-    if (provider !== 'free') return;
-    if (keys.gemini?.trim()) {
-      setProvider('gemini');
-      setModel(SCRIPT_MODELS.gemini[0].id);
-    } else if (keys.openai?.trim()) {
-      setProvider('openai');
-      setModel(SCRIPT_MODELS.openai[0].id);
-    } else if (keys.anthropic?.trim()) {
-      setProvider('claude');
-      setModel(SCRIPT_MODELS.claude[0].id);
-    }
-  }, [keys.gemini, keys.openai, keys.anthropic]);
+    setSuggestions(getSmartSuggestions('script', lang));
+  }, [lang, messages.length]);
 
   useEffect(() => {
     return () => {
@@ -117,11 +99,13 @@ export default function ScriptStudio({
     abortRef.current = controller;
 
     try {
-      const extraSystemContext = buildPersonalizationContext({
+      const personalContext = buildPersonalizationContext({
         profile,
         skills,
         category: 'script',
       });
+      const memoryContext = buildMemoryContext(trimmed);
+      const extraSystemContext = [memoryContext, personalContext].filter(Boolean).join('\n\n');
 
       let reply = await generateScript({
         provider,
@@ -143,6 +127,9 @@ export default function ScriptStudio({
       ) {
         reply = `${reply.trim()}\n\n— ${profile.brandSignature.trim()}`;
       }
+
+      // Automatically update AI Long-Term Memory from this interaction
+      learnFromInteraction({ userText: trimmed, aiReply: reply });
 
       const assistantMsg = {
         id: `a-${Date.now()}`,
@@ -259,10 +246,10 @@ export default function ScriptStudio({
             aria-label={t(lang, 'script.provider')}
             className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium"
           >
-            <option value="free">Free AI (No Key)</option>
-            <option value="gemini">Google Gemini</option>
-            <option value="openai">OpenAI ChatGPT</option>
-            <option value="claude">Anthropic Claude</option>
+            <option value="free">Free AI (Default · No Key)</option>
+            <option value="gemini">Google Gemini{keys.gemini?.trim() ? ' ✓' : ''}</option>
+            <option value="openai">OpenAI ChatGPT{keys.openai?.trim() ? ' ✓' : ''}</option>
+            <option value="claude">Anthropic Claude{keys.anthropic?.trim() ? ' ✓' : ''}</option>
           </select>
 
           <select
@@ -350,6 +337,26 @@ export default function ScriptStudio({
           </button>
         )}
       </div>
+
+      {/* Auto-Updated Smart Memory Topic Suggestions */}
+      {messages.length === 0 && suggestions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="flex items-center gap-1 text-violet-300 font-medium me-1">
+            <Sparkles size={12} />
+            {lang.startsWith('bn') ? 'স্মার্ট সাজেশন:' : 'Smart Ideas:'}
+          </span>
+          {suggestions.map((item, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => onPromptChange(item)}
+              className="px-2.5 py-1 rounded-full bg-slate-900 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500/40 text-slate-300 hover:text-indigo-200 transition"
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      )}
 
       {provider === 'claude' && (
         <p className="text-xs text-indigo-300/80">{t(lang, 'script.directClaudeHint')}</p>

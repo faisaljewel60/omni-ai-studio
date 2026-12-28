@@ -6,6 +6,8 @@
  * 4. Structured Offline Advisor fallback
  */
 
+import { tryAnswerFromMemory, buildMemoryContext } from './memoryEngine.js';
+
 export const THINKING_ADVISOR_PROMPT = `You are a thoughtful, practical AI Advisor & Problem Solver.
 When answering:
 1. First think step-by-step inside <thinking>...</thinking> tags (briefly analyze the user's goal, root cause, key trade-offs, and best approach).
@@ -20,6 +22,39 @@ export function parseThinkingReply(rawText) {
   const thinking = match[1].trim();
   const answer = text.replace(match[0], '').trim();
   return { thinking, answer: answer || text };
+}
+
+/**
+ * Automatically detects the user's spoken/typed language from script and Banglish keywords:
+ * returns { code: 'bn-BD' | 'en-US' | 'hi-IN' | 'ar-AE', short: 'bn' | 'en' | 'hi' | 'ar', label: string }
+ */
+export function detectSpokenLanguage(text, fallback = 'bn-BD') {
+  const s = (text || '').trim();
+  if (!s) {
+    const short = fallback.split('-')[0].toLowerCase();
+    return { code: fallback, short, label: short === 'bn' ? 'বাংলা' : short.toUpperCase() };
+  }
+  if (/[\u0980-\u09FF]/.test(s)) {
+    return { code: 'bn-BD', short: 'bn', label: 'বাংলা' };
+  }
+  if (/[\u0900-\u097F]/.test(s)) {
+    return { code: 'hi-IN', short: 'hi', label: 'हिन्दी' };
+  }
+  if (/[\u0600-\u06FF]/.test(s)) {
+    return { code: 'ar-AE', short: 'ar', label: 'العربية' };
+  }
+  // Check Romanized Bengali (Banglish)
+  if (
+    /\b(ami|tumi|apni|kemon|acho|achen|ki|kivabe|kothay|kono|amar|tomar|bangla|bolte|bolo|somossa|somadhan|korbo|hobe|na|ache)\b/i.test(
+      s
+    )
+  ) {
+    return { code: 'bn-BD', short: 'bn', label: 'বাংলা' };
+  }
+  if (/[a-zA-Z]/.test(s)) {
+    return { code: 'en-US', short: 'en', label: 'English' };
+  }
+  return { code: fallback, short: fallback.split('-')[0].toLowerCase(), label: 'বাংলা' };
 }
 
 function bnToEnDigits(str) {
@@ -274,16 +309,32 @@ function localAdvisorFallback(userText, lang = 'bn-BD', withThinking = false) {
 export async function generateFreeAiReply({
   messages = [],
   systemPrompt = '',
-  lang = 'bn-BD',
+  lang = 'auto',
   thinkingMode = false,
   signal,
   onChunk,
 }) {
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
-  const isBn = lang.startsWith('bn') || /[\u0980-\u09FF]/.test(lastUser);
+  const detected =
+    lang === 'auto'
+      ? detectSpokenLanguage(lastUser, 'bn-BD')
+      : detectSpokenLanguage(lastUser, lang);
+  const targetShort = detected.short; // 'bn' | 'en' | 'hi' | 'ar'
+  const isBn = targetShort === 'bn';
+  const needsTranslate = targetShort !== 'en';
 
-  // STAGE 1: Instant Built-in Basic Q&A & Voice Calculator (100% Pure Bangla, <5ms!)
-  const instant = tryInstantBasicAnswer(lastUser, isBn ? 'bn-BD' : 'en-US');
+  // STAGE 0: Direct Self-Learned Memory Recall (e.g. "আমার নাম কী?", "আমার সম্পর্কে কী জানো?")
+  const memoryDirect = tryAnswerFromMemory(lastUser, isBn);
+  if (memoryDirect) {
+    const out = thinkingMode
+      ? `<thinking>\n${isBn ? 'আমার নিজস্ব দীর্ঘমেয়াদি মেমোরি থেকে তথ্য যাচাই করা হয়েছে।' : 'Retrieved directly from long-term self-learned memory.'}\n</thinking>\n\n${memoryDirect}`
+      : memoryDirect;
+    onChunk?.(out);
+    return out;
+  }
+
+  // STAGE 1: Instant Built-in Basic Q&A & Voice Calculator (<5ms!)
+  const instant = tryInstantBasicAnswer(lastUser, detected.code);
   if (instant) {
     const out = thinkingMode
       ? `<thinking>\n${isBn ? 'সরাসরি বেসিক প্রশ্ন ও হিসাব শনাক্ত করে তাৎক্ষণিক উত্তর দেওয়া হয়েছে।' : 'Matched instant basic Q&A / calculator.'}\n</thinking>\n\n${instant}`
@@ -292,17 +343,18 @@ export async function generateFreeAiReply({
     return out;
   }
 
-  // STAGE 2: English-Bridge Free AI (Prevents garbled Bangla from small anonymous models!)
-  // For Bangla input: translate question -> English -> ask Pollinations in crisp English -> translate answer -> pure Bangla!
+  // STAGE 2: English-Bridge Free AI (with Self-Learned Memory injected!)
   try {
-    const enQuestion = isBn
-      ? (await translateTextFree(lastUser, 'bn', 'en', signal)) || lastUser
+    const enQuestion = needsTranslate
+      ? (await translateTextFree(lastUser, 'auto', 'en', signal)) || lastUser
       : lastUser;
 
+    const memCtx = buildMemoryContext(lastUser);
     const enSystem = [
       thinkingMode ? THINKING_ADVISOR_PROMPT : '',
       'Answer clearly, accurately, and concisely in natural plain English (2 to 4 helpful sentences unless asked for more). No markdown asterisks or bullet symbols.',
-      !isBn && systemPrompt ? systemPrompt : '',
+      memCtx,
+      !needsTranslate && systemPrompt ? systemPrompt : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -336,20 +388,20 @@ export async function generateFreeAiReply({
         const data = await res.json();
         const enReply = (data?.choices?.[0]?.message?.content || '').trim();
         if (enReply) {
-          if (!isBn) {
+          if (!needsTranslate) {
             onChunk?.(enReply);
             return enReply;
           }
 
-          // Translate crisp English answer (and optional <thinking>) into pure, fluent Bengali!
+          // Translate crisp English answer into fluent target language (bn / hi / ar)!
           const parsed = parseThinkingReply(enReply);
-          const bnAnswer = await translateTextFree(parsed.answer, 'en', 'bn', signal);
-          if (bnAnswer) {
-            let finalText = bnAnswer;
+          const translatedAnswer = await translateTextFree(parsed.answer, 'en', targetShort, signal);
+          if (translatedAnswer) {
+            let finalText = translatedAnswer;
             if (thinkingMode && parsed.thinking) {
-              const bnThink = await translateTextFree(parsed.thinking, 'en', 'bn', signal);
-              if (bnThink) {
-                finalText = `<thinking>\n${bnThink}\n</thinking>\n\n${bnAnswer}`;
+              const translatedThink = await translateTextFree(parsed.thinking, 'en', targetShort, signal);
+              if (translatedThink) {
+                finalText = `<thinking>\n${translatedThink}\n</thinking>\n\n${translatedAnswer}`;
               }
             }
             onChunk?.(finalText);
@@ -367,7 +419,7 @@ export async function generateFreeAiReply({
     }
   }
 
-  // STAGE 3: Free Bengali / English Wikipedia Factual Summary Fallback
+  // STAGE 3: Free Wikipedia Factual Summary Fallback
   const wikiAnswer = await searchWikipediaSummary(lastUser, isBn, signal);
   if (wikiAnswer) {
     const out = thinkingMode
@@ -377,8 +429,8 @@ export async function generateFreeAiReply({
     return out;
   }
 
-  // STAGE 4: Rich Offline Bangla/English Advisor Fallback
-  const fallback = localAdvisorFallback(lastUser, isBn ? 'bn-BD' : 'en-US', thinkingMode);
+  // STAGE 4: Rich Offline Advisor Fallback
+  const fallback = localAdvisorFallback(lastUser, detected.code, thinkingMode);
   onChunk?.(fallback);
   return fallback;
 }

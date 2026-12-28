@@ -21,6 +21,7 @@ import {
   unlockSpeechSynthesis,
   generateFreeMp3ViaProxy,
 } from '../services/freeVoiceEngine';
+import { learnFromInteraction, getSmartSuggestions } from '../services/memoryEngine';
 import PromptComposer from './PromptComposer';
 
 const VOICE_LANG_OPTIONS = [
@@ -47,6 +48,7 @@ export default function VoiceStudio({
   const [pitch, setPitch] = useState(1.0);
   const [deviceVoices, setDeviceVoices] = useState([]);
   const [customVoiceURI, setCustomVoiceURI] = useState('');
+  const [suggestions, setSuggestions] = useState(() => getSmartSuggestions('voice', lang));
 
   // Free playback state
   const [speaking, setSpeaking] = useState(false);
@@ -67,6 +69,10 @@ export default function VoiceStudio({
   const [loading, setLoading] = useState(false);
   const abortRef = useRef(null);
   const audioUrlRef = useRef('');
+
+  useEffect(() => {
+    setSuggestions(getSmartSuggestions('voice', lang));
+  }, [lang]);
 
   useEffect(() => {
     let mounted = true;
@@ -108,10 +114,10 @@ export default function VoiceStudio({
     setAudioUrl(url);
   };
 
-  const handleStopFree = () => {
+  const handleStopFree = ({ preserveUnlock = false } = {}) => {
     speechCtrlRef.current?.stop?.();
     speechCtrlRef.current = null;
-    stopFreeSpeech();
+    stopFreeSpeech({ preserveUnlock });
     setSpeaking(false);
     setPaused(false);
     setActiveChunk(null);
@@ -122,9 +128,11 @@ export default function VoiceStudio({
     if (!trimmed) return;
 
     unlockSpeechSynthesis();
-    handleStopFree();
+    handleStopFree({ preserveUnlock: true });
     setSpeaking(true);
     setPaused(false);
+    learnFromInteraction({ userText: trimmed, aiReply: '' });
+    setSuggestions(getSmartSuggestions('voice', lang));
 
     speechCtrlRef.current = speakFreeText({
       text: trimmed,
@@ -434,6 +442,25 @@ export default function VoiceStudio({
         </div>
       )}
 
+      {suggestions.length > 0 && !prompt.trim() && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="flex items-center gap-1 text-emerald-300 font-medium me-1">
+            <Sparkles size={12} />
+            {lang.startsWith('bn') ? 'স্মার্ট ভয়েস আইডিয়া:' : 'Smart Voice Ideas:'}
+          </span>
+          {suggestions.map((item, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => onPromptChange(item)}
+              className="px-2.5 py-1 rounded-full bg-slate-900 hover:bg-emerald-600/20 border border-slate-800 hover:border-emerald-500/40 text-slate-300 hover:text-emerald-200 transition"
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      )}
+
       <PromptComposer
         lang={lang}
         value={prompt}
@@ -441,7 +468,7 @@ export default function VoiceStudio({
         placeholder={t(lang, 'voicePlaceholder')}
         loading={engine === 'free' ? speaking : loading}
         onGenerate={engine === 'free' ? handlePlayFree : handleGenerateElevenLabs}
-        onCancel={engine === 'free' ? handleStopFree : () => abortRef.current?.abort()}
+        onCancel={engine === 'free' ? () => handleStopFree() : () => abortRef.current?.abort()}
         openAiKey={keys.openai}
         onNotify={onNotify}
         rows={5}

@@ -9,6 +9,7 @@ import {
 } from '../services/apiManager';
 import { buildPersonalizationContext, enhancePromptLocally } from '../services/studioStore';
 import { generateFreeGraphicCard, FREE_GRAPHIC_THEMES } from '../services/freeGraphicMaker';
+import { learnFromInteraction, getSmartSuggestions } from '../services/memoryEngine';
 import { triggerDownload, triggerBlobDownload } from '../utils/download';
 import PromptComposer from './PromptComposer';
 import BackgroundRemover from './BackgroundRemover';
@@ -26,19 +27,19 @@ export default function ImageStudio({
   onAddHistory,
 }) {
   const [subMode, setSubMode] = useState('generate'); // 'generate' | 'bgremove'
-  const [model, setModel] = useState(() => (keys.openai?.trim() ? IMAGE_MODELS[0].id : 'free-ai-image'));
+  // Always default to Free Zero-API Image on load/refresh; user can manually switch to OpenAI Pro anytime
+  const [model, setModel] = useState('free-ai-image');
   const [aspectRatio, setAspectRatio] = useState('1:1');
   const [quality, setQuality] = useState('standard');
   const [cardTheme, setCardTheme] = useState(FREE_GRAPHIC_THEMES[0]);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [suggestions, setSuggestions] = useState(() => getSmartSuggestions('image', lang));
   const abortRef = useRef(null);
 
   useEffect(() => {
-    if (keys.openai?.trim() && model === 'free-ai-image') {
-      setModel(IMAGE_MODELS[0].id);
-    }
-  }, [keys.openai]);
+    setSuggestions(getSmartSuggestions('image', lang));
+  }, [lang]);
 
   useEffect(() => {
     return () => {
@@ -84,6 +85,8 @@ export default function ImageStudio({
     const trimmed = prompt.trim();
     if (!trimmed || loading) return;
     setLoading(true);
+    learnFromInteraction({ userText: trimmed, aiReply: '' });
+    setSuggestions(getSmartSuggestions('image', lang));
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -259,11 +262,11 @@ export default function ImageStudio({
               aria-label={t(lang, 'image.model')}
               className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium"
             >
-              <option value="free-ai-image">Free AI Image (No Key · Auto-Fallback)</option>
+              <option value="free-ai-image">Free AI Image (Default · No Key)</option>
               <option value="free-card">Free Instant Visual Card (100% Offline)</option>
               {IMAGE_MODELS.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.label} (OpenAI Pro)
+                  {m.label} (OpenAI Pro{keys.openai?.trim() ? ' ✓' : ''})
                 </option>
               ))}
             </select>
@@ -305,6 +308,25 @@ export default function ImageStudio({
               </select>
             ) : null}
           </div>
+
+          {suggestions.length > 0 && !prompt.trim() && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="flex items-center gap-1 text-indigo-300 font-medium me-1">
+                <Sparkles size={12} />
+                {lang.startsWith('bn') ? 'স্মার্ট আইডিয়া:' : 'Smart Ideas:'}
+              </span>
+              {suggestions.map((item, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => onPromptChange(item)}
+                  className="px-2.5 py-1 rounded-full bg-slate-900 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500/40 text-slate-300 hover:text-indigo-200 transition"
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          )}
 
           <PromptComposer
             lang={lang}

@@ -226,7 +226,12 @@ export default function App() {
               )}
             </button>
             <div className="min-w-0">
-              <h1 className="font-bold text-base leading-tight truncate">{t(lang, 'appName')}</h1>
+              <div className="flex items-center gap-1.5">
+                <h1 className="font-bold text-base leading-tight truncate">{t(lang, 'appName')}</h1>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-600/25 text-indigo-300 font-semibold">
+                  v3.6
+                </span>
+              </div>
               <p className="text-[11px] text-slate-400 truncate">
                 {profile.displayName || t(lang, 'subtitle')}
               </p>
@@ -324,7 +329,7 @@ export default function App() {
             keys={keys}
             profile={profile}
             skills={skills}
-            onOpenSettings={() => switchTab('settings')}
+            onOpenProfile={() => switchTab('profile')}
             onNotify={notify}
           />
         )}

@@ -14,9 +14,17 @@ import {
   Square,
   Loader2,
   Send,
+  Brain,
+  Globe,
 } from 'lucide-react';
 import { t } from '../i18n/translations';
 import { generateScript, SCRIPT_MODELS } from '../services/apiManager';
+import { detectSpokenLanguage } from '../services/freeLiveBrain';
+import {
+  learnFromInteraction,
+  buildMemoryContext,
+  loadMemory,
+} from '../services/memoryEngine';
 import {
   isSpeechRecognitionSupported,
   startUniversalVoiceInput,
@@ -24,6 +32,7 @@ import {
   transcribeWithWhisper,
 } from '../services/voiceInput';
 import {
+  registerSharedAudioElement,
   loadVoicesAsync,
   speakFreeText,
   stopFreeSpeech,
@@ -32,6 +41,7 @@ import {
 import { buildPersonalizationContext } from '../services/studioStore';
 
 const LIVE_LANG_OPTIONS = [
+  { code: 'auto', label: '🌐 Auto-Detect (বাংলা / EN / HI / AR)' },
   { code: 'bn-BD', label: 'বাংলা (বাংলাদেশ)' },
   { code: 'bn-IN', label: 'বাংলা (ভারত)' },
   { code: 'en-US', label: 'English' },
@@ -41,30 +51,33 @@ const LIVE_LANG_OPTIONS = [
 
 const LIVE_VOICE_SYSTEM_PROMPT = `You are in a LIVE real-time spoken voice conversation with the user.
 Rules for spoken replies:
-1. Reply naturally in the EXACT language the user spoke (if Bengali, respond in warm, natural, everyday Bangladeshi Bengali).
-2. Listen closely to the user's problem or question, clearly explain the cause if there is a problem, and give a practical step-by-step solution like a helpful human friend speaking live.
-3. Keep answers clear, direct, and pleasant to listen to (2 to 5 natural sentences unless the user asks for more detail).
-4. NEVER use markdown formatting, asterisks, bullet symbols, hash headings, or URLs—output pure natural spoken sentences only.`;
+1. Reply naturally in the EXACT language the user spoke (if Bengali, respond in warm, natural Bangladeshi Bengali).
+2. Use the user's Long-Term Memory whenever helpful so the conversation feels personal and continuous across days.
+3. Listen closely to the user's problem or question, clearly explain the cause if there is a problem, and give a practical step-by-step solution like a helpful human friend speaking live.
+4. Keep answers clear, direct, and pleasant to listen to (2 to 5 natural sentences unless the user asks for more detail).
+5. NEVER use markdown formatting, asterisks, bullet symbols, hash headings, or URLs—output pure natural spoken sentences only.`;
 
 export default function LiveVoiceChat({
   lang,
   keys,
   profile,
   skills,
+  onOpenProfile,
+  onMemoryUpdated,
   onNotify,
 }) {
   const [gender, setGender] = useState('female'); // ONLY 2 voices: 'male' | 'female'
-  const [speechLang, setSpeechLang] = useState('bn-BD');
-  const [provider, setProvider] = useState(() => {
-    if (keys.gemini?.trim()) return 'gemini';
-    if (keys.openai?.trim()) return 'openai';
-    if (keys.anthropic?.trim()) return 'claude';
-    return 'free';
-  });
+  const [speechLang, setSpeechLang] = useState('auto');
+  const [detectedLangLabel, setDetectedLangLabel] = useState('বাংলা');
+  const [activeVoiceLang, setActiveVoiceLang] = useState('bn-BD');
+  // Always default to Free Zero-API mode on load/refresh; user can manually switch to BYOK API anytime
+  const [provider, setProvider] = useState('free');
   const [autoListen, setAutoListen] = useState(true);
   const [muted, setMuted] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
   const [quickInput, setQuickInput] = useState('');
+  const [memoryCount, setMemoryCount] = useState(() => loadMemory().facts.length);
+  const [justLearned, setJustLearned] = useState(false);
 
   // Live session state: idle | listening | recording_whisper | thinking | speaking
   const [callActive, setCallActive] = useState(false);
@@ -73,11 +86,13 @@ export default function LiveVoiceChat({
   const [lastAiReply, setLastAiReply] = useState('');
   const [history, setHistory] = useState([]);
 
+  const audioElRef = useRef(null);
   const callActiveRef = useRef(false);
   const autoListenRef = useRef(true);
   const mutedRef = useRef(false);
   const genderRef = useRef(gender);
   const speechLangRef = useRef(speechLang);
+  const activeVoiceLangRef = useRef(activeVoiceLang);
   const providerRef = useRef(provider);
   const historyRef = useRef([]);
 
@@ -87,8 +102,15 @@ export default function LiveVoiceChat({
   const abortRef = useRef(null);
   const sentTurnRef = useRef(false);
 
+  // Bind the real DOM <audio> element to the Universal MP3 Voice Engine
   useEffect(() => {
+    if (audioElRef.current) {
+      registerSharedAudioElement(audioElRef.current);
+    }
     loadVoicesAsync();
+    return () => {
+      registerSharedAudioElement(null);
+    };
   }, []);
 
   useEffect(() => {
@@ -102,6 +124,10 @@ export default function LiveVoiceChat({
   }, [gender]);
   useEffect(() => {
     speechLangRef.current = speechLang;
+    if (speechLang !== 'auto') {
+      activeVoiceLangRef.current = speechLang;
+      setActiveVoiceLang(speechLang);
+    }
   }, [speechLang]);
   useEffect(() => {
     providerRef.current = provider;
@@ -121,7 +147,7 @@ export default function LiveVoiceChat({
     };
   }, []);
 
-  const stopAllActiveIO = () => {
+  const stopAllActiveIO = ({ preserveUnlock = false } = {}) => {
     recognitionRef.current?.abort?.();
     recognitionRef.current = null;
     recorderRef.current?.stop?.();
@@ -130,7 +156,7 @@ export default function LiveVoiceChat({
     speechCtrlRef.current = null;
     abortRef.current?.abort();
     abortRef.current = null;
-    stopFreeSpeech();
+    stopFreeSpeech({ preserveUnlock });
   };
 
   const endLiveCall = () => {
@@ -141,7 +167,7 @@ export default function LiveVoiceChat({
     setLiveCaption('');
   };
 
-  const speakResponse = (replyText, continueListeningAfter = true) => {
+  const speakResponse = (replyText, replyLangCode, continueListeningAfter = true, fromMic = false) => {
     setLastAiReply(replyText);
 
     if (mutedRef.current) {
@@ -156,10 +182,12 @@ export default function LiveVoiceChat({
     setStatus('speaking');
     speechCtrlRef.current = speakFreeText({
       text: replyText,
-      lang: speechLangRef.current,
+      lang: replyLangCode || activeVoiceLangRef.current || 'bn-BD',
       gender: genderRef.current,
       rate: 1.0,
       pitch: 1.0,
+      // Give Bluetooth earphones ~320ms to switch back from Mic (HFP) to Media (A2DP)
+      startDelayMs: fromMic ? 320 : 0,
       onEnd: () => {
         speechCtrlRef.current = null;
         if (continueListeningAfter && callActiveRef.current && autoListenRef.current) {
@@ -173,9 +201,7 @@ export default function LiveVoiceChat({
         if (errCode === 'autoplay-blocked') {
           onNotify?.(
             'info',
-            speechLangRef.current.startsWith('bn')
-              ? 'ব্রাউজার অটো-সাউন্ড ব্লক করেছে — নিচের "শুনুন" বাটনে ট্যাপ করলেই স্পিকার/ইয়ারফোনে ভয়েস বাজবে!'
-              : 'Tap the Listen button on the answer card to play audio over your speaker/earphones!'
+            'নিচের অডিও প্লেয়ার বা "শুনুন" বাটনে একবার ট্যাপ করলেই ইয়ারফোন/স্পিকারে ভয়েস বাজবে!'
           );
           setStatus('idle');
           return;
@@ -189,7 +215,7 @@ export default function LiveVoiceChat({
     });
   };
 
-  const sendSpokenTextToAi = async (spokenText, keepCallLoop = true) => {
+  const sendSpokenTextToAi = async (spokenText, keepCallLoop = true, fromMic = false) => {
     const cleaned = (spokenText || '').trim();
     if (!cleaned) {
       if (keepCallLoop && callActiveRef.current && autoListenRef.current) {
@@ -200,6 +226,16 @@ export default function LiveVoiceChat({
         setStatus('idle');
       }
       return;
+    }
+
+    // AUTO-DETECT SPOKEN LANGUAGE (Bangla / Banglish / English / Hindi / Arabic)
+    let resolvedLangCode = speechLangRef.current;
+    if (resolvedLangCode === 'auto') {
+      const detected = detectSpokenLanguage(cleaned, activeVoiceLangRef.current || 'bn-BD');
+      resolvedLangCode = detected.code;
+      setDetectedLangLabel(detected.label);
+      setActiveVoiceLang(detected.code);
+      activeVoiceLangRef.current = detected.code;
     }
 
     setStatus('thinking');
@@ -219,14 +255,24 @@ export default function LiveVoiceChat({
         skills,
         category: 'script',
       });
-      const langHint = speechLangRef.current.startsWith('bn')
-        ? 'The user is speaking Bengali (বাংলা). Respond in natural spoken Bengali.'
-        : '';
-      const extraSystemContext = [LIVE_VOICE_SYSTEM_PROMPT, langHint, personalCtx]
+      const memoryCtx = buildMemoryContext(cleaned);
+      const langDirective = resolvedLangCode.startsWith('bn')
+        ? 'Respond in natural spoken Bangladeshi Bengali (বাংলা).'
+        : resolvedLangCode.startsWith('hi')
+        ? 'Respond in natural spoken Hindi (हिन्दी).'
+        : resolvedLangCode.startsWith('ar')
+        ? 'Respond in natural spoken Arabic (العربية).'
+        : 'Respond in natural spoken English.';
+
+      const extraSystemContext = [
+        LIVE_VOICE_SYSTEM_PROMPT,
+        langDirective,
+        memoryCtx,
+        personalCtx,
+      ]
         .filter(Boolean)
         .join('\n\n');
 
-      // Use chosen provider; if a BYOK provider has no key, automatically fall back to 'free'
       let activeProvider = providerRef.current;
       const hasByok =
         (activeProvider === 'gemini' && keys.gemini?.trim()) ||
@@ -238,25 +284,62 @@ export default function LiveVoiceChat({
 
       const model = SCRIPT_MODELS[activeProvider]?.[0]?.id;
 
-      const reply = await generateScript({
-        provider: activeProvider,
-        model,
-        messages: nextHistory,
-        tone: 'default',
-        extraSystemContext,
-        keys,
-        lang: speechLangRef.current,
-        signal: controller.signal,
-      });
+      let reply;
+      try {
+        reply = await generateScript({
+          provider: activeProvider,
+          model,
+          messages: nextHistory,
+          tone: 'default',
+          extraSystemContext,
+          keys,
+          lang: speechLangRef.current === 'auto' ? 'auto' : resolvedLangCode,
+          signal: controller.signal,
+        });
+      } catch (apiErr) {
+        if (apiErr?.name === 'AbortError' || activeProvider === 'free') {
+          throw apiErr;
+        }
+        // Seamless auto-fallback to Free AI so Live Voice Chat never breaks if a BYOK key expires/fails
+        onNotify?.(
+          'info',
+          `${activeProvider.toUpperCase()} API ব্যর্থ হওয়ায় অটোমেটিক ফ্রি AI থেকে উত্তর দেওয়া হচ্ছে।`
+        );
+        reply = await generateScript({
+          provider: 'free',
+          model: SCRIPT_MODELS.free[0].id,
+          messages: nextHistory,
+          tone: 'default',
+          extraSystemContext,
+          keys,
+          lang: speechLangRef.current === 'auto' ? 'auto' : resolvedLangCode,
+          signal: controller.signal,
+        });
+      }
 
       if (keepCallLoop && !callActiveRef.current) return;
+
+      // SELF-LEARNING: Automatically analyze & save knowledge to Long-Term Memory!
+      const learned = learnFromInteraction({ userText: cleaned, aiReply: reply });
+      setMemoryCount(learned.memory.facts.length);
+      onMemoryUpdated?.(learned.memory);
+      if (learned.learnedCount > 0) {
+        setJustLearned(true);
+        setTimeout(() => setJustLearned(false), 3500);
+      }
+
+      // Re-detect language from reply too (in case Banglish produced Bangla reply)
+      const replyLang =
+        speechLangRef.current === 'auto'
+          ? detectSpokenLanguage(reply, resolvedLangCode).code
+          : resolvedLangCode;
 
       const aiTurn = { id: `a-${Date.now()}`, role: 'assistant', content: reply };
       const updated = [...nextHistory, aiTurn];
       setHistory(updated);
       historyRef.current = updated;
 
-      speakResponse(reply, keepCallLoop);
+      speakResponse(reply, replyLang, keepCallLoop, fromMic);
     } catch (err) {
       if (err?.name === 'AbortError') return;
       onNotify?.('error', err?.message || 'Live voice reply failed');
@@ -270,9 +353,7 @@ export default function LiveVoiceChat({
     if (!keys.openai?.trim()) {
       onNotify?.(
         'info',
-        speechLangRef.current.startsWith('bn')
-          ? 'এই ব্রাউজারে সরাসরি মাইক স্পিচ সাপোর্ট নেই। Chrome ব্রাউজার ব্যবহার করুন অথবা নিচের বক্সে লিখে পাঠান—উত্তর সরাসরি ভয়েসে শুনতে পাবেন!'
-          : 'Browser speech recognition is unavailable here. Use Chrome or type below to hear a live spoken answer!'
+        'এই ব্রাউজারে সরাসরি মাইক স্পিচ সাপোর্ট নেই। Chrome ব্যবহার করুন অথবা নিচের বক্সে লিখে পাঠান—উত্তর ইয়ারফোন/স্পিকারে শুনতে পাবেন!'
       );
       endLiveCall();
       return;
@@ -285,8 +366,9 @@ export default function LiveVoiceChat({
         if (!callActiveRef.current) return;
         setStatus('thinking');
         try {
-          const text = await transcribeWithWhisper(blob, keys.openai, speechLangRef.current);
-          await sendSpokenTextToAi(text, true);
+          const hint = speechLangRef.current === 'auto' ? '' : speechLangRef.current;
+          const text = await transcribeWithWhisper(blob, keys.openai, hint || 'bn-BD');
+          await sendSpokenTextToAi(text, true, true);
         } catch (err) {
           onNotify?.('error', err?.message || 'Whisper error');
           endLiveCall();
@@ -304,10 +386,10 @@ export default function LiveVoiceChat({
     }
   };
 
-  const startListeningTurn = () => {
+  const startListeningTurn = ({ preserveUnlock = false } = {}) => {
     if (!callActiveRef.current) return;
     speechCtrlRef.current?.stop?.();
-    stopFreeSpeech();
+    stopFreeSpeech({ preserveUnlock });
 
     if (!isSpeechRecognitionSupported()) {
       startWhisperTurn();
@@ -318,8 +400,13 @@ export default function LiveVoiceChat({
     setLiveCaption('');
     setStatus('listening');
 
+    // In Auto mode, stay on a multilingual-capable regional ASR base (bn-BD captures BOTH Bengali & English!)
+    // so switching between English and Bengali across turns always transcribes cleanly.
+    const autoBaseAsr = lang === 'hi-IN' ? 'hi-IN' : lang === 'ar-AE' ? 'ar-AE' : 'bn-BD';
+    const recLang = speechLangRef.current === 'auto' ? autoBaseAsr : speechLangRef.current;
+
     const rec = startUniversalVoiceInput({
-      lang: speechLangRef.current,
+      lang: recLang,
       onResult: ({ text }) => {
         if (text) setLiveCaption(text);
       },
@@ -354,7 +441,7 @@ export default function LiveVoiceChat({
         const captured = (finalCapturedText || '').trim();
         if (captured) {
           sentTurnRef.current = true;
-          sendSpokenTextToAi(captured, true);
+          sendSpokenTextToAi(captured, true, true);
         } else if (autoListenRef.current) {
           setTimeout(() => {
             if (callActiveRef.current) startListeningTurn();
@@ -373,13 +460,14 @@ export default function LiveVoiceChat({
   };
 
   const handleStartOrOrbClick = () => {
-    // CRITICAL for Android Chrome & iOS Safari: unlock speechSynthesis inside user click!
+    // Unlock persistent DOM <audio> element synchronously inside user tap!
     unlockSpeechSynthesis();
 
     if (!callActive) {
       callActiveRef.current = true;
       setCallActive(true);
-      startListeningTurn();
+      // preserveUnlock: true ensures we NEVER abort the silent unlock WAV!
+      startListeningTurn({ preserveUnlock: true });
       return;
     }
 
@@ -405,25 +493,26 @@ export default function LiveVoiceChat({
     if (!text || status === 'thinking') return;
     unlockSpeechSynthesis();
     setQuickInput('');
-    stopAllActiveIO();
-    sendSpokenTextToAi(text, callActiveRef.current);
+    stopAllActiveIO({ preserveUnlock: true });
+    sendSpokenTextToAi(text, callActiveRef.current, false);
   };
 
   const handleTestVoice = () => {
     unlockSpeechSynthesis();
-    stopFreeSpeech();
-    const sample = speechLang.startsWith('bn')
+    const testLang = speechLang === 'auto' ? 'bn-BD' : speechLang;
+    const sample = testLang.startsWith('bn')
       ? gender === 'male'
-        ? 'হ্যালো! আমি আপনার পুরুষ এআই ভয়েস অ্যাসিস্ট্যান্ট। আপনার যেকোনো সমস্যা বলুন, আমি সরাসরি কথা বলে সমাধান দেবো।'
-        : 'হ্যালো! আমি আপনার নারী এআই ভয়েস অ্যাসিস্ট্যান্ট। আপনার যেকোনো প্রশ্ন বা সমস্যা বলুন, আমি সাথে সাথে উত্তর দেবো।'
+        ? 'হ্যালো! আমি আপনার পুরুষ এআই ভয়েস অ্যাসিস্ট্যান্ট। এখন কি আমার কথা স্পষ্ট শুনতে পাচ্ছেন?'
+        : 'হ্যালো! আমি আপনার নারী এআই ভয়েস অ্যাসিস্ট্যান্ট। এখন কি আমার কথা স্পষ্ট শুনতে পাচ্ছেন?'
       : gender === 'male'
-      ? 'Hello! I am your male live AI voice assistant. Ask me anything and I will answer you directly.'
-      : 'Hello! I am your female live AI voice assistant. Tell me your problem and I will help you solve it.';
+      ? 'Hello! I am your male live AI voice assistant. Can you hear me clearly in your earphones or speaker?'
+      : 'Hello! I am your female live AI voice assistant. Can you hear me clearly in your earphones or speaker?';
 
+    setLastAiReply(sample);
     setStatus('speaking');
     speechCtrlRef.current = speakFreeText({
       text: sample,
-      lang: speechLang,
+      lang: testLang,
       gender,
       onEnd: () => setStatus('idle'),
       onError: () => setStatus('idle'),
@@ -433,11 +522,14 @@ export default function LiveVoiceChat({
   const handleReplayLast = () => {
     if (!lastAiReply) return;
     unlockSpeechSynthesis();
-    stopFreeSpeech();
+    const replayLang =
+      speechLang === 'auto'
+        ? detectSpokenLanguage(lastAiReply, activeVoiceLang).code
+        : speechLang;
     setStatus('speaking');
     speechCtrlRef.current = speakFreeText({
       text: lastAiReply,
-      lang: speechLang,
+      lang: replayLang,
       gender,
       onEnd: () => setStatus('idle'),
       onError: () => setStatus('idle'),
@@ -494,12 +586,36 @@ export default function LiveVoiceChat({
             onChange={(e) => setProvider(e.target.value)}
             className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs"
           >
-            <option value="free">Free AI (No Key Needed)</option>
-            <option value="gemini">Gemini (BYOK)</option>
-            <option value="openai">OpenAI (BYOK)</option>
-            <option value="claude">Claude (BYOK)</option>
+            <option value="free">Free AI (Default · No Key)</option>
+            <option value="gemini">Gemini (BYOK{keys.gemini?.trim() ? ' ✓' : ''})</option>
+            <option value="openai">OpenAI (BYOK{keys.openai?.trim() ? ' ✓' : ''})</option>
+            <option value="claude">Claude (BYOK{keys.anthropic?.trim() ? ' ✓' : ''})</option>
           </select>
         </div>
+      </div>
+
+      {/* Live Status Badges: Auto-Detected Language + Self-Learning AI Memory */}
+      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        {speechLang === 'auto' && (
+          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-600/20 border border-sky-500/40 text-sky-300">
+            <Globe size={12} />
+            Auto: {detectedLangLabel}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={onOpenProfile}
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition ${
+            justLearned
+              ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200 animate-pulse'
+              : 'bg-violet-600/20 border-violet-500/40 text-violet-300 hover:bg-violet-600/30'
+          }`}
+        >
+          <Brain size={12} />
+          {justLearned
+            ? 'মেমোরি আপডেট হয়েছে!'
+            : `AI Memory: ${memoryCount} learned`}
+        </button>
       </div>
 
       {/* 2-Voice Selector: ONLY Male & Female */}
@@ -571,6 +687,16 @@ export default function LiveVoiceChat({
           </span>
         </button>
 
+        {/* Real DOM-mounted <audio> element bound to Universal MP3 Engine for guaranteed earphone/speaker playback */}
+        <audio
+          ref={audioElRef}
+          controls
+          playsInline
+          className={`w-full max-w-md h-9 transition-opacity ${
+            lastAiReply ? 'opacity-90' : 'opacity-0 h-0 pointer-events-none'
+          }`}
+        />
+
         <div className="space-y-2.5 max-w-lg w-full min-h-[48px]">
           <p className="text-sm font-semibold text-indigo-300">{statusText}</p>
           {liveCaption && (
@@ -593,7 +719,7 @@ export default function LiveVoiceChat({
                   className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 text-[11px] font-semibold transition"
                 >
                   <Volume2 size={13} />
-                  {speechLang.startsWith('bn') ? 'শুনুন' : 'Listen'}
+                  {activeVoiceLang.startsWith('bn') ? 'শুনুন' : 'Listen'}
                 </button>
               </div>
               <p>{lastAiReply}</p>
@@ -684,17 +810,13 @@ export default function LiveVoiceChat({
           {t(lang, 'liveChat.handsFree')}
         </label>
 
-        {/* Backup quick input bar so voice answers still work even if mic is blocked */}
+        {/* Backup quick input bar */}
         <form onSubmit={handleQuickSend} className="w-full max-w-md flex items-center gap-2 pt-2">
           <input
             type="text"
             value={quickInput}
             onChange={(e) => setQuickInput(e.target.value)}
-            placeholder={
-              speechLang.startsWith('bn')
-                ? 'অথবা বাংলায় প্রশ্ন লিখে পাঠান (উত্তর ভয়েসে বলবে)...'
-                : 'Or type a question to hear a live spoken answer...'
-            }
+            placeholder="যেকোনো ভাষায় বলুন বা লিখুন — অটো মেমোরিতে সেভ ও ভয়েসে উত্তর..."
             className="flex-1 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2 text-xs text-slate-100 outline-none"
           />
           <button

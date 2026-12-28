@@ -11,17 +11,23 @@ import {
   ChevronDown,
   ChevronUp,
   RotateCcw,
+  Image as ImageIcon,
+  Brain,
+  Check,
 } from 'lucide-react';
 import { t } from '../i18n/translations';
 import {
   FAISAL_THUMBNAIL_SYSTEM_PROMPT,
   THUMBNAIL_RATIOS,
   CATEGORY_PRESETS,
-  analyzeContentLocally,
+  buildLocalThumbnailConcepts,
+  generateSmartThumbnailConcepts,
+  fetchTopicBackgroundImage,
   renderFaisalThumbnail,
 } from '../services/thumbnailEngine';
 import { removeBackgroundFree, removeBackgroundPro } from '../services/bgRemover';
-import { generateScript, SCRIPT_MODELS } from '../services/apiManager';
+import { generateScript, generateImage, SCRIPT_MODELS } from '../services/apiManager';
+import { learnFromInteraction, getSmartSuggestions } from '../services/memoryEngine';
 import { triggerDownload } from '../utils/download';
 import PromptComposer from './PromptComposer';
 
@@ -35,10 +41,16 @@ export default function ThumbnailStudio({
   onAddHistory,
 }) {
   const [topicInput, setTopicInput] = useState('');
+  const [provider, setProvider] = useState('free'); // Default Zero-API Free AI; switchable anytime
   const [ratioId, setRatioId] = useState('16:9');
   const [customW, setCustomW] = useState(1280);
   const [customH, setCustomH] = useState(720);
   const [exportFormat, setExportFormat] = useState('image/png');
+
+  // 3 Distinct Viral AI Concept Cards
+  const [concepts, setConcepts] = useState([]);
+  const [activeConceptIdx, setActiveConceptIdx] = useState(0);
+  const [suggestions, setSuggestions] = useState(() => getSmartSuggestions('thumbnail', lang));
 
   // Auto-analyzed & editable design properties
   const [category, setCategory] = useState('news');
@@ -52,8 +64,11 @@ export default function ThumbnailStudio({
   const [fontScale, setFontScale] = useState(1.0);
   const [overlayDarkness, setOverlayDarkness] = useState(0.62);
 
-  // Optional uploaded photos
+  // Optional uploaded / auto-fetched photos
   const [bgImageSrc, setBgImageSrc] = useState('');
+  const [userUploadedBg, setUserUploadedBg] = useState(false);
+  const [fetchingBg, setFetchingBg] = useState(false);
+  const [generatingAiBg, setGeneratingAiBg] = useState(false);
   const [subject1Src, setSubject1Src] = useState('');
   const [subject1File, setSubject1File] = useState(null);
   const [subject2Src, setSubject2Src] = useState('');
@@ -75,10 +90,29 @@ export default function ThumbnailStudio({
   const targetH = ratioId === 'custom' ? Number(customH) || 720 : ratioObj.height;
 
   useEffect(() => {
+    setSuggestions(getSmartSuggestions('thumbnail', lang));
+  }, [lang]);
+
+  useEffect(() => {
     return () => {
       abortRef.current?.abort();
     };
   }, []);
+
+  const applyConcept = (concept, idx = 0) => {
+    if (!concept) return;
+    setActiveConceptIdx(idx);
+    if (concept.category && CATEGORY_PRESETS[concept.category]) {
+      setCategory(concept.category);
+    }
+    if (concept.headline) setHeadline(concept.headline);
+    if (concept.highlightWord !== undefined) setHighlightWord(concept.highlightWord);
+    if (concept.subtext !== undefined) setSubtext(concept.subtext);
+    if (concept.badge !== undefined) setBadge(concept.badge);
+    if (concept.frameStyle === 'circle' || concept.frameStyle === 'cutout') {
+      setFrameStyle(concept.frameStyle);
+    }
+  };
 
   // Re-render live preview automatically whenever any visual property changes
   useEffect(() => {
@@ -135,85 +169,138 @@ export default function ThumbnailStudio({
   };
 
   /**
-   * ONE INPUT -> AUTOMATIC CREATIVE ANALYSIS -> FINAL THUMBNAIL
-   * Instantly analyzes locally AND enriches via Free AI / Connected Pro AI when available!
+   * ONE INPUT -> 3 DISTINCT VIRAL CREATIVE CONCEPTS + TOPIC-MATCHED SCENE -> FINAL THUMBNAIL
+   * Works 100% Free by default; user can optionally select Gemini/OpenAI/Claude in dropdown.
    */
-  const handleAutoDesign = async () => {
-    const raw = topicInput.trim();
+  const handleAutoDesign = async (overrideTopic) => {
+    const raw = (typeof overrideTopic === 'string' ? overrideTopic : topicInput).trim();
     if (!raw || analyzing) return;
+    if (typeof overrideTopic === 'string') setTopicInput(raw);
 
-    // 1. Instant local creative analysis so thumbnail updates immediately (<10ms)
-    const localPlan = analyzeContentLocally(raw);
-    setCategory(localPlan.category);
-    setHeadline(localPlan.headline);
-    setHighlightWord(localPlan.highlightWord);
-    setSubtext(localPlan.subtext);
-    setBadge(localPlan.badge);
-    setFrameStyle(localPlan.frameStyle);
+    // 1. Instant 3 creative local concepts (<10ms) — never repeats raw filler prompt!
+    const localConcepts = buildLocalThumbnailConcepts(raw);
+    setConcepts(localConcepts);
+    applyConcept(localConcepts[0], 0);
 
-    // 2. Smart AI Creative Director enhancement (uses Gemini/OpenAI/Claude if set, else Free AI)
+    // 2. Parallel: AI Creative Director 3 Concepts + Free Topic-Matched Background Scene
     setAnalyzing(true);
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
+    let activeProvider = provider;
+    const hasByok =
+      (activeProvider === 'gemini' && keys.gemini?.trim()) ||
+      (activeProvider === 'openai' && keys.openai?.trim()) ||
+      (activeProvider === 'claude' && keys.anthropic?.trim());
+    if (activeProvider !== 'free' && !hasByok) {
+      activeProvider = 'free';
+    }
+
+    const shouldFetchTopicBg = !userUploadedBg;
+    if (shouldFetchTopicBg) setFetchingBg(true);
+
     try {
-      const provider = keys.gemini?.trim()
-        ? 'gemini'
-        : keys.openai?.trim()
-        ? 'openai'
-        : keys.anthropic?.trim()
-        ? 'claude'
-        : 'free';
+      const [aiConcepts, autoBgUrl] = await Promise.all([
+        generateSmartThumbnailConcepts({
+          rawInput: raw,
+          systemPrompt,
+          generateScriptFn: generateScript,
+          provider: activeProvider,
+          model: SCRIPT_MODELS[activeProvider]?.[0]?.id,
+          keys,
+          lang,
+          signal: controller.signal,
+        }),
+        shouldFetchTopicBg
+          ? fetchTopicBackgroundImage(raw, controller.signal)
+          : Promise.resolve(''),
+      ]);
 
-      const jsonInstruction = `${systemPrompt}
+      if (controller.signal.aborted) return;
 
-Respond ONLY with valid raw JSON (no markdown fences) matching this schema:
-{
-  "category": "news" | "politics" | "history" | "technology" | "education" | "business" | "entertainment",
-  "headline": "short punchy 3-6 word headline in Bangla if input is Bangla else English",
-  "highlightWord": "1 or 2 strongest words from headline to highlight",
-  "subtext": "concise 4-8 word supporting line",
-  "badge": "1-2 word top badge",
-  "frameStyle": "circle" | "cutout"
-}`;
+      const finalConcepts = aiConcepts?.length ? aiConcepts : localConcepts;
+      setConcepts(finalConcepts);
+      applyConcept(finalConcepts[0], 0);
 
-      const aiText = await generateScript({
-        provider,
-        model: SCRIPT_MODELS[provider]?.[0]?.id,
-        messages: [{ role: 'user', content: `Create thumbnail plan for:\n${raw}` }],
-        extraSystemContext: jsonInstruction,
-        keys,
-        lang,
-        signal: controller.signal,
-      });
-
-      const jsonMatch = aiText.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]);
-        if (parsed.category && CATEGORY_PRESETS[parsed.category]) {
-          setCategory(parsed.category);
-        }
-        if (parsed.headline) setHeadline(String(parsed.headline).slice(0, 75));
-        if (parsed.highlightWord) setHighlightWord(String(parsed.highlightWord).slice(0, 35));
-        if (parsed.subtext) setSubtext(String(parsed.subtext).slice(0, 90));
-        if (parsed.badge) setBadge(String(parsed.badge).slice(0, 28));
-        if (parsed.frameStyle === 'circle' || parsed.frameStyle === 'cutout') {
-          setFrameStyle(parsed.frameStyle);
-        }
+      if (shouldFetchTopicBg && autoBgUrl) {
+        setBgImageSrc(autoBgUrl);
       }
+
+      // Feed shared self-learning AI Memory
+      learnFromInteraction({
+        userText: raw,
+        aiReply: finalConcepts[0]?.headline || headline,
+      });
+      setSuggestions(getSmartSuggestions('thumbnail', lang));
 
       onAddHistory?.({
         type: 'thumbnail',
         prompt: raw,
-        output: headline,
-        meta: `${targetW}×${targetH} · ${category}`,
+        output: finalConcepts[0]?.headline || headline,
+        meta: `${targetW}×${targetH} · ${finalConcepts[0]?.category || category}`,
       });
     } catch {
-      // Local analysis already rendered the thumbnail cleanly!
+      // Local 3 concepts already applied cleanly!
     } finally {
       abortRef.current = null;
       setAnalyzing(false);
+      setFetchingBg(false);
+    }
+  };
+
+  const handleFetchTopicScene = async () => {
+    const query = (topicInput || headline).trim();
+    if (!query || fetchingBg) return;
+    setFetchingBg(true);
+    try {
+      const url = await fetchTopicBackgroundImage(query);
+      if (url) {
+        setBgImageSrc(url);
+        setUserUploadedBg(false);
+        onNotify?.(
+          'success',
+          lang.startsWith('bn')
+            ? 'টপিক অনুযায়ী ব্যাকগ্রাউন্ড সিন যুক্ত করা হয়েছে!'
+            : 'Topic-matched background scene applied!'
+        );
+      } else {
+        onNotify?.(
+          'info',
+          lang.startsWith('bn')
+            ? 'এই টপিকের সরাসরি ছবি পাওয়া যায়নি—প্রিমিয়াম স্টুডিও আর্ট ব্যাকগ্রাউন্ড চালু আছে!'
+            : 'No exact stock photo found — rich procedural studio art is active!'
+        );
+      }
+    } finally {
+      setFetchingBg(false);
+    }
+  };
+
+  const handleGenerateAiBgPro = async () => {
+    if (!keys.openai?.trim() || generatingAiBg) return;
+    const topic = (topicInput || headline).trim();
+    if (!topic) return;
+    setGeneratingAiBg(true);
+    try {
+      const img = await generateImage({
+        prompt: `Dramatic cinematic YouTube thumbnail background scene for topic: "${topic}". Category: ${category}. Rich lighting, atmospheric depth, bokeh, NO text, NO letters, NO words, leave clean space for typography.`,
+        styleContext: 'Ultra sharp editorial photography, dramatic contrast, cinematic color grade',
+        keys,
+        model: 'dall-e-3',
+        aspectRatio: targetW >= targetH ? '16:9' : '9:16',
+        quality: 'standard',
+        lang,
+      });
+      if (img?.url) {
+        setBgImageSrc(img.url);
+        setUserUploadedBg(true);
+        onNotify?.('success', 'OpenAI Pro AI Background Scene applied!');
+      }
+    } catch (err) {
+      onNotify?.('error', err?.message || 'AI background generation failed');
+    } finally {
+      setGeneratingAiBg(false);
     }
   };
 
@@ -279,6 +366,18 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this schema:
 
         <div className="flex flex-wrap items-center gap-2">
           <select
+            value={provider}
+            onChange={(e) => setProvider(e.target.value)}
+            aria-label="Thumbnail AI Engine"
+            className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-medium"
+          >
+            <option value="free">Free AI (Default)</option>
+            <option value="gemini">Gemini (BYOK{keys.gemini?.trim() ? ' ✓' : ''})</option>
+            <option value="openai">OpenAI (BYOK{keys.openai?.trim() ? ' ✓' : ''})</option>
+            <option value="claude">Claude (BYOK{keys.anthropic?.trim() ? ' ✓' : ''})</option>
+          </select>
+
+          <select
             value={ratioId}
             onChange={(e) => setRatioId(e.target.value)}
             className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-medium"
@@ -329,6 +428,26 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this schema:
         </div>
       )}
 
+      {/* Smart Memory Topic Suggestions (Auto-updated from user's recurring topics) */}
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="flex items-center gap-1 text-violet-300 font-medium me-1">
+            <Brain size={12} />
+            {lang.startsWith('bn') ? 'স্মার্ট সাজেশন:' : 'Smart Ideas:'}
+          </span>
+          {suggestions.map((item, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => handleAutoDesign(item)}
+              className="px-2.5 py-1 rounded-full bg-slate-900 hover:bg-amber-600/20 border border-slate-800 hover:border-amber-500/40 text-slate-300 hover:text-amber-200 transition"
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* ONE INPUT -> AUTOMATIC DESIGN */}
       <PromptComposer
         lang={lang}
@@ -336,12 +455,42 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this schema:
         onChange={setTopicInput}
         placeholder={t(lang, 'thumb.inputPlaceholder')}
         loading={analyzing}
-        onGenerate={handleAutoDesign}
+        onGenerate={() => handleAutoDesign()}
         onCancel={() => abortRef.current?.abort()}
         openAiKey={keys.openai}
         onNotify={onNotify}
         rows={3}
       />
+
+      {/* 3 CLICKABLE AI VIRAL CONCEPTS */}
+      {concepts.length > 0 && (
+        <div className="grid sm:grid-cols-3 gap-2.5">
+          {concepts.map((c, idx) => {
+            const active = idx === activeConceptIdx;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => applyConcept(c, idx)}
+                className={`text-start rounded-2xl p-3 border transition space-y-1 ${
+                  active
+                    ? 'bg-amber-500/15 border-amber-400/70 shadow-lg shadow-amber-950/30'
+                    : 'bg-slate-900/80 border-slate-800 hover:border-slate-700 hover:bg-slate-900'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className={`font-semibold ${active ? 'text-amber-300' : 'text-slate-400'}`}>
+                    {c.label || `Concept ${idx + 1}`}
+                  </span>
+                  {active && <Check size={13} className="text-amber-400 shrink-0" />}
+                </div>
+                <p className="text-xs font-bold text-slate-100 line-clamp-2">{c.headline}</p>
+                <p className="text-[11px] text-slate-400 line-clamp-1">{c.subtext}</p>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* LIVE FINAL THUMBNAIL PREVIEW */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
@@ -349,9 +498,37 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this schema:
           <span className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
             <Wand2 size={14} />
             {CATEGORY_PRESETS[category]?.label} · {targetW}×{targetH} ({preview?.ext?.toUpperCase() || 'PNG'})
+            {fetchingBg && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-sky-300 ms-1">
+                <Loader2 size={11} className="animate-spin" />
+                {lang.startsWith('bn') ? 'সিন খুঁজছে...' : 'Fetching scene...'}
+              </span>
+            )}
           </span>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleFetchTopicScene}
+              disabled={fetchingBg}
+              className="flex items-center gap-1.5 bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 px-3 py-1.5 rounded-xl text-xs text-sky-200 transition"
+            >
+              {fetchingBg ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />}
+              {lang.startsWith('bn') ? 'অটো টপিক সিন' : 'Auto Topic Scene'}
+            </button>
+
+            {keys.openai?.trim() && (
+              <button
+                type="button"
+                onClick={handleGenerateAiBgPro}
+                disabled={generatingAiBg}
+                className="flex items-center gap-1.5 bg-fuchsia-600/20 hover:bg-fuchsia-600/35 border border-fuchsia-500/40 px-3 py-1.5 rounded-xl text-xs text-fuchsia-200 transition"
+              >
+                {generatingAiBg ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                AI Scene BG (Pro)
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setShowFineTune((v) => !v)}
@@ -427,7 +604,7 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this schema:
             )}
           </div>
 
-          {/* Subject 2 (Comparison) */}
+          {/* Subject 2 (Comparison / VS) */}
           <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
             <label className="cursor-pointer flex items-center gap-2 text-slate-200 hover:text-indigo-300 truncate">
               <Upload size={14} className="shrink-0 text-amber-400" />
@@ -462,7 +639,10 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this schema:
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 onChange={(e) => {
-                  readFileAsDataUrl(e.target.files?.[0], setBgImageSrc);
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setUserUploadedBg(true);
+                  readFileAsDataUrl(f, setBgImageSrc);
                   e.target.value = '';
                 }}
                 className="hidden"
@@ -471,7 +651,10 @@ Respond ONLY with valid raw JSON (no markdown fences) matching this schema:
             {bgImageSrc && (
               <button
                 type="button"
-                onClick={() => setBgImageSrc('')}
+                onClick={() => {
+                  setBgImageSrc('');
+                  setUserUploadedBg(false);
+                }}
                 className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-slate-400 hover:text-white transition shrink-0"
               >
                 <X size={12} />

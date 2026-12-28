@@ -24,20 +24,19 @@ export default function PromptComposer({
   counterMode = 'words',
 }) {
   const [voiceMode, setVoiceMode] = useState('idle'); // idle | speech | whisper | transcribing
-  const [micLang, setMicLang] = useState(() => {
-    const meta = getLanguageMeta(lang);
-    return meta.code.startsWith('bn') ? meta.speechLang : 'bn-BD';
-  });
+  const [micLang, setMicLang] = useState('auto');
   const speechRef = useRef(null);
   const recorderRef = useRef(null);
   const baseTextRef = useRef('');
 
-  useEffect(() => {
+  const resolveMicAsrLang = () => {
+    if (micLang !== 'auto') return micLang;
     const meta = getLanguageMeta(lang);
-    if (meta.code.startsWith('bn')) {
-      setMicLang(meta.speechLang);
+    if (meta.code === 'hi-IN' || meta.code === 'ar-AE' || meta.code.startsWith('bn')) {
+      return meta.speechLang;
     }
-  }, [lang]);
+    return 'bn-BD';
+  };
 
   useEffect(() => {
     return () => {
@@ -74,7 +73,8 @@ export default function PromptComposer({
       onBlobReady: async (blob) => {
         setVoiceMode('transcribing');
         try {
-          const text = await transcribeWithWhisper(blob, openAiKey, micLang);
+          const hint = micLang === 'auto' ? '' : micLang;
+          const text = await transcribeWithWhisper(blob, openAiKey, hint);
           if (text) {
             onChange(appendText(baseTextRef.current, text));
           }
@@ -112,7 +112,7 @@ export default function PromptComposer({
     setVoiceMode('speech');
 
     const recognition = startUniversalVoiceInput({
-      lang: micLang,
+      lang: resolveMicAsrLang(),
       onResult: ({ text }) => {
         if (text) {
           onChange(appendText(baseTextRef.current, text));
@@ -215,6 +215,7 @@ export default function PromptComposer({
             aria-label="Mic Language"
             className="bg-slate-800 border border-slate-700 rounded-xl px-2 py-2 text-[11px] text-slate-200"
           >
+            <option value="auto">🌐 Auto</option>
             <option value="bn-BD">বাংলা (BD)</option>
             <option value="bn-IN">বাংলা (IN)</option>
             <option value="en-US">EN</option>

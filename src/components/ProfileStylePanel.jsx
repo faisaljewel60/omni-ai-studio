@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   CheckCircle2,
   Plus,
@@ -8,6 +8,9 @@ import {
   Heart,
   ScrollText,
   UserCircle2,
+  Brain,
+  Trash2,
+  Download,
 } from 'lucide-react';
 import { t } from '../i18n/translations';
 import {
@@ -17,6 +20,13 @@ import {
   VOICE_STYLES,
   buildPersonalizationContext,
 } from '../services/studioStore';
+import {
+  loadMemory,
+  setAutoLearnEnabled,
+  deleteMemoryFact,
+  clearAllMemory,
+} from '../services/memoryEngine';
+import { triggerBlobDownload } from '../utils/download';
 
 const INSTRUCTION_PRESETS = [
   {
@@ -46,6 +56,28 @@ export default function ProfileStylePanel({
   onOpenAvatarStudio,
 }) {
   const [customInterest, setCustomInterest] = useState('');
+  const [memory, setMemory] = useState(loadMemory);
+
+  useEffect(() => {
+    setMemory(loadMemory());
+  }, []);
+
+  const handleToggleAutoLearn = (checked) => {
+    setMemory(setAutoLearnEnabled(checked));
+  };
+
+  const handleDeleteFact = (id) => {
+    setMemory(deleteMemoryFact(id));
+  };
+
+  const handleClearMemory = () => {
+    setMemory(clearAllMemory());
+  };
+
+  const handleExportMemory = () => {
+    const blob = new Blob([JSON.stringify(memory, null, 2)], { type: 'application/json' });
+    triggerBlobDownload(blob, `omni-ai-memory-${Date.now()}.json`);
+  };
 
   const toggleInterest = (tag) => {
     const exists = profile.interests.includes(tag);
@@ -322,6 +354,111 @@ export default function ProfileStylePanel({
             </select>
           </div>
         </div>
+      </div>
+
+      {/* SELF-LEARNING AI MEMORY & KNOWLEDGE CARD */}
+      <div className="bg-slate-900 border border-violet-500/40 rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-violet-300">
+              <Brain size={16} />
+              <span>
+                {lang.startsWith('bn')
+                  ? 'স্বয়ংক্রিয় এআই মেমোরি ও নলেজ (Auto-Learning Memory)'
+                  : 'Self-Learning AI Memory & Knowledge'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {lang.startsWith('bn')
+                ? `আপনি যত কথা বলবেন, AI নিজে থেকেই আপনার তথ্য, পছন্দ, লক্ষ্য ও আলোচনার বিষয় শিখে প্রতিদিন আপডেট করবে। (মোট ${memory.totalInteractions}টি আলোচনা বিশ্লেষিত)`
+                : `Automatically analyzes every conversation to learn your facts, preferences, goals, and topics day by day. (${memory.totalInteractions} interactions analyzed)`}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={Boolean(memory.autoLearn)}
+                onChange={(e) => handleToggleAutoLearn(e.target.checked)}
+                className="accent-violet-500 w-4 h-4 rounded"
+              />
+              {lang.startsWith('bn') ? 'অটো লার্নিং চালু' : 'Auto-Learn'}
+            </label>
+            <button
+              type="button"
+              onClick={handleExportMemory}
+              className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg text-[11px] text-slate-200 transition"
+            >
+              <Download size={12} />
+              JSON
+            </button>
+            {memory.facts.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearMemory}
+                className="flex items-center gap-1 bg-slate-800 hover:bg-rose-600/80 px-2.5 py-1.5 rounded-lg text-[11px] text-slate-300 hover:text-white transition"
+              >
+                <Trash2 size={12} />
+                {t(lang, 'clear')}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Learned Facts */}
+        {memory.facts.length === 0 ? (
+          <p className="text-xs text-slate-500 bg-slate-950/60 border border-slate-800 rounded-xl p-3">
+            {lang.startsWith('bn')
+              ? 'এখনো কোনো মেমোরি সেভ হয়নি। Live Voice Chat বা Script-এ কথা বলুন (যেমন: "আমার নাম ...", "আমি ঢাকায় থাকি", "আমি ইউটিউব চ্যানেল বানাতে চাই") — AI নিজে থেকেই মনে রাখবে!'
+              : 'No learned memories yet. Just talk naturally in Live Voice Chat or Script & Chat (e.g. "My name is...", "I want to build...") — AI will learn and save automatically!'}
+          </p>
+        ) : (
+          <div className="grid sm:grid-cols-2 gap-2">
+            {memory.facts.map((fact) => (
+              <div
+                key={fact.id}
+                className="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2.5 flex items-start justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <span className="text-[10px] uppercase tracking-wider text-violet-300 font-semibold">
+                    {fact.type} · {fact.key} {fact.count > 1 ? `(${fact.count}×)` : ''}
+                  </span>
+                  <p className="text-xs text-slate-200 mt-0.5 break-words">{fact.value}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteFact(fact.id)}
+                  className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 shrink-0"
+                  title={t(lang, 'clear')}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Day-by-Day Gathered Topic Knowledge */}
+        {Object.keys(memory.topics || {}).length > 0 && (
+          <div className="space-y-1.5 pt-2 border-t border-slate-800">
+            <span className="text-[11px] text-slate-400 block">
+              {lang.startsWith('bn') ? 'অটো শেখা আলোচনার বিষয়সমূহ:' : 'Automatically Gathered Knowledge Topics:'}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {Object.entries(memory.topics)
+                .sort((a, b) => b[1].count - a[1].count)
+                .map(([topic, info]) => (
+                  <span
+                    key={topic}
+                    className="px-2.5 py-1 rounded-full bg-violet-600/20 border border-violet-500/35 text-[11px] text-violet-200"
+                  >
+                    {topic} · {info.count}×
+                  </span>
+                ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Live AI Context Preview */}
