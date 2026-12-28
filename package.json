@@ -1,7 +1,7 @@
 {
   "name": "omni-ai-studio",
   "private": true,
-  "version": "3.3.1",
+  "version": "3.4.0",
   "description": "All-in-One Cross-Platform AI Creator Studio (BYOK) with Script/Chat, Voiceover, Image, Avatar Studio, Video/Music Proxy, Skills, Connectors, Plugins, Style & Custom Instructions.",
   "author": "Faisal Ahamed Jewel <https://github.com/faisaljewel60>",
   "homepage": "https://faisaljewel60.github.io/omni-ai-studio/",

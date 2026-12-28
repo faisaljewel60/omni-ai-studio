@@ -561,12 +561,23 @@ export default function LiveVoiceChat({
           </span>
         </button>
 
-        <div className="space-y-2 max-w-lg min-h-[48px]">
+        <div className="space-y-2.5 max-w-lg w-full min-h-[48px]">
           <p className="text-sm font-semibold text-indigo-300">{statusText}</p>
           {liveCaption && (
-            <p className="text-xs text-slate-300 bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2">
+            <p className="text-xs text-slate-400 bg-slate-950/60 border border-slate-800 rounded-xl px-4 py-2">
+              <span className="text-slate-500 font-medium me-1.5">{t(lang, 'script.you')}:</span>
               “{liveCaption}”
             </p>
+          )}
+          {lastAiReply && (
+            <div className="text-sm text-slate-100 bg-indigo-950/40 border border-indigo-500/40 rounded-2xl px-4 py-3 text-start leading-relaxed">
+              <span className="text-[11px] font-semibold text-emerald-400 block mb-1">
+                {gender === 'male'
+                  ? t(lang, 'voiceExtra.maleVoice')
+                  : t(lang, 'voiceExtra.femaleVoice')}
+              </span>
+              {lastAiReply}
+            </div>
           )}
         </div>
 

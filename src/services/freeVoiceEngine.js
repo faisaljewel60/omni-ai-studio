@@ -175,23 +175,23 @@ export function selectBestVoice({ lang = 'bn-BD', gender = 'female', voiceURI = 
     const idx = gender === 'male' ? 1 : 0;
     return {
       voice: candidates[idx],
-      pitchOffset: gender === 'male' ? -0.14 : 0.08,
+      pitchOffset: gender === 'male' ? -0.07 : 0.05,
       matchedGender: false,
     };
   }
 
-  // Only 1 voice installed for this language: apply distinct vocal pitch shaping for Male vs Female
+  // Only 1 voice installed for this language: apply gentle clear pitch shaping so Bengali stays crisp
   if (candidates.length === 1) {
     return {
       voice: candidates[0],
-      pitchOffset: gender === 'male' ? -0.22 : 0.14,
+      pitchOffset: gender === 'male' ? -0.09 : 0.07,
       matchedGender: false,
     };
   }
 
   return {
     voice: null,
-    pitchOffset: gender === 'male' ? -0.2 : 0.12,
+    pitchOffset: gender === 'male' ? -0.09 : 0.07,
     matchedGender: false,
   };
 }
@@ -199,11 +199,11 @@ export function selectBestVoice({ lang = 'bn-BD', gender = 'female', voiceURI = 
 export function unlockSpeechSynthesis() {
   if (!isSpeechSynthesisSupported()) return;
   try {
-    const silent = new SpeechSynthesisUtterance(' ');
-    silent.volume = 0;
-    silent.rate = 2;
-    window.speechSynthesis.speak(silent);
-    window.speechSynthesis.cancel();
+    // Only resume without cancel() — immediate cancel() breaks Android WebView/Chrome TTS queues
+    if (window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+    }
+    window.speechSynthesis.getVoices();
   } catch {
     // ignore
   }
@@ -229,7 +229,8 @@ export function resumeFreeSpeech() {
 
 /**
  * Speaks text cleanly in sentence chunks using the free Web Speech Synthesis engine.
- * Includes a Chrome keep-alive timer so longer Bangla answers never freeze mid-sentence.
+ * Includes a Chrome keep-alive timer AND an Android silent-hang watchdog so Live Chat
+ * never freezes on "Answering you live..." if a mobile browser drops onend.
  * Returns a cancel controller `{ stop }`.
  */
 export function speakFreeText({
@@ -249,33 +250,48 @@ export function speakFreeText({
     return { stop: () => {} };
   }
 
-  const chunks = splitTextIntoChunks(text, 175);
+  const chunks = splitTextIntoChunks(text, 165);
   if (chunks.length === 0) {
     onEnd?.();
     return { stop: () => {} };
   }
 
-  window.speechSynthesis.cancel();
+  try {
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+    }
+  } catch {
+    // ignore
+  }
 
   const { voice, pitchOffset } = selectBestVoice({ lang, gender, voiceURI });
-  const effectivePitch = Math.max(0.55, Math.min(1.6, Number(pitch) + pitchOffset));
-  const effectiveRate = Math.max(0.65, Math.min(1.5, Number(rate)));
+  const effectivePitch = Math.max(0.75, Math.min(1.35, Number(pitch) + pitchOffset));
+  const effectiveRate = Math.max(0.7, Math.min(1.4, Number(rate)));
 
   let cancelled = false;
   let currentIdx = 0;
   let keepAliveId = null;
+  let watchdogId = null;
 
-  const clearKeepAlive = () => {
+  const clearTimers = () => {
     if (keepAliveId) {
       clearInterval(keepAliveId);
       keepAliveId = null;
+    }
+    if (watchdogId) {
+      clearTimeout(watchdogId);
+      watchdogId = null;
     }
   };
 
   const speakNext = () => {
     if (cancelled) return;
+    if (watchdogId) {
+      clearTimeout(watchdogId);
+      watchdogId = null;
+    }
     if (currentIdx >= chunks.length) {
-      clearKeepAlive();
+      clearTimers();
       onEnd?.();
       return;
     }
@@ -286,14 +302,36 @@ export function speakFreeText({
     if (voice) utterance.voice = voice;
     utterance.rate = effectiveRate;
     utterance.pitch = effectivePitch;
+    utterance.volume = 1.0;
+
+    let started = false;
+    const expectedMs = Math.max(4500, Math.min(22000, chunkText.length * 140));
+
+    // Watchdog: if Android browser silently refuses or drops onend, advance cleanly instead of freezing
+    watchdogId = setTimeout(() => {
+      if (cancelled) return;
+      if (!started && !window.speechSynthesis.speaking) {
+        cancelled = true;
+        clearTimers();
+        onEnd?.();
+      } else {
+        currentIdx += 1;
+        speakNext();
+      }
+    }, expectedMs);
 
     utterance.onstart = () => {
+      started = true;
       if (currentIdx === 0) onStart?.();
       onChunkChange?.({ index: currentIdx, total: chunks.length, text: chunkText });
     };
 
     utterance.onend = () => {
       if (cancelled) return;
+      if (watchdogId) {
+        clearTimeout(watchdogId);
+        watchdogId = null;
+      }
       currentIdx += 1;
       speakNext();
     };
@@ -303,7 +341,7 @@ export function speakFreeText({
         return;
       }
       cancelled = true;
-      clearKeepAlive();
+      clearTimers();
       onError?.(event?.error || 'Speech playback failed');
     };
 
@@ -319,13 +357,13 @@ export function speakFreeText({
 
   const timer = setTimeout(() => {
     if (!cancelled) speakNext();
-  }, 45);
+  }, 60);
 
   return {
     stop: () => {
       cancelled = true;
       clearTimeout(timer);
-      clearKeepAlive();
+      clearTimers();
       window.speechSynthesis.cancel();
     },
   };
