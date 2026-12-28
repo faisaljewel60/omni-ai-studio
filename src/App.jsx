@@ -287,7 +287,11 @@ export default function App() {
                   className="w-8 h-8 rounded-xl object-cover border border-indigo-500/60 shrink-0"
                 />
               ) : (
-                <Sparkles className="text-indigo-400 shrink-0" size={22} />
+                <img
+                  src="./icon-192.png"
+                  alt="App Icon"
+                  className="w-8 h-8 rounded-xl object-cover shadow-sm shrink-0"
+                />
               )}
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
@@ -347,7 +351,7 @@ export default function App() {
           <div className="relative z-10 w-72 max-w-[85vw] bg-slate-900 border-e border-slate-800 h-full flex flex-col android-safe-top pb-6 px-4 shadow-2xl">
             <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-800">
               <div className="flex items-center gap-2">
-                <Sparkles className="text-indigo-400" size={20} />
+                <img src="./icon-192.png" alt="App Icon" className="w-7 h-7 rounded-lg object-cover" />
                 <span className="font-bold text-sm">{isBn ? 'সব টুলস (১২টি)' : 'All Studio Tools'}</span>
               </div>
               <button
@@ -397,7 +401,11 @@ export default function App() {
                 className="w-9 h-9 rounded-xl object-cover border border-indigo-500/60"
               />
             ) : (
-              <Sparkles className="text-indigo-400" size={26} />
+              <img
+                src="./icon-192.png"
+                alt="App Icon"
+                className="w-9 h-9 rounded-xl object-cover shadow-sm"
+              />
             )}
           </button>
           <div className="min-w-0">

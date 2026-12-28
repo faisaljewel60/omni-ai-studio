@@ -82,6 +82,13 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Apply custom Android app launcher icons
+        run: |
+          RES_DIR="android/app/src/main/res"
+          rm -f "$RES_DIR"/drawable*/ic_launcher_foreground.* "$RES_DIR"/drawable*/ic_launcher_background.*
+          rm -f "$RES_DIR"/mipmap-*/ic_launcher*.webp
+          cp -rf resources/android-res/* "$RES_DIR"/
+
       - name: Ensure Android microphone, speech recognition & TTS permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
