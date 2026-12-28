@@ -22,8 +22,8 @@ const TOOL_CARDS = [
   {
     id: 'liveChat',
     icon: Phone,
-    color: 'from-emerald-600/25 to-teal-600/10 border-emerald-500/40',
-    iconColor: 'text-emerald-400',
+    color: 'from-cyan-500/20 via-blue-600/15 to-slate-950/60 border-cyan-400/35 hover:border-cyan-300/70',
+    iconColor: 'text-cyan-300',
     badge: 'FREE LIVE',
     titleBn: 'লাইভ ভয়েস চ্যাট',
     titleEn: 'Live Voice Chat',
@@ -33,8 +33,8 @@ const TOOL_CARDS = [
   {
     id: 'thumbnail',
     icon: LayoutTemplate,
-    color: 'from-amber-600/25 to-orange-600/10 border-amber-500/40',
-    iconColor: 'text-amber-400',
+    color: 'from-orange-500/20 via-pink-600/15 to-slate-950/60 border-orange-400/35 hover:border-orange-300/70',
+    iconColor: 'text-orange-300',
     badge: 'AUTO PRO',
     titleBn: 'অটো থাম্বনেইল মেকার',
     titleEn: 'Thumbnail & Poster Maker',
@@ -44,8 +44,8 @@ const TOOL_CARDS = [
   {
     id: 'voice',
     icon: Mic,
-    color: 'from-indigo-600/25 to-violet-600/10 border-indigo-500/40',
-    iconColor: 'text-indigo-400',
+    color: 'from-blue-500/20 via-purple-600/15 to-slate-950/60 border-blue-400/35 hover:border-blue-300/70',
+    iconColor: 'text-sky-300',
     badge: 'FREE BANGLA',
     titleBn: 'ভয়েস ওভার জেনারেটর',
     titleEn: 'Voiceover Studio',
@@ -55,8 +55,8 @@ const TOOL_CARDS = [
   {
     id: 'script',
     icon: FileText,
-    color: 'from-sky-600/25 to-blue-600/10 border-sky-500/40',
-    iconColor: 'text-sky-400',
+    color: 'from-purple-500/20 via-fuchsia-600/15 to-slate-950/60 border-purple-400/35 hover:border-purple-300/70',
+    iconColor: 'text-purple-300',
     badge: 'THINKING AI',
     titleBn: 'স্ক্রিপ্ট ও ডিপ থিংকিং',
     titleEn: 'Script & Thinking Chat',
@@ -66,8 +66,8 @@ const TOOL_CARDS = [
   {
     id: 'video',
     icon: Video,
-    color: 'from-rose-600/25 to-pink-600/10 border-rose-500/40',
-    iconColor: 'text-rose-400',
+    color: 'from-pink-500/20 via-orange-500/15 to-slate-950/60 border-pink-400/35 hover:border-pink-300/70',
+    iconColor: 'text-pink-300',
     badge: 'FREE EDITOR',
     titleBn: 'ভিডিও এডিটর ও রিলস মেকার',
     titleEn: 'Video & Reel Studio',
@@ -77,8 +77,8 @@ const TOOL_CARDS = [
   {
     id: 'image',
     icon: Image,
-    color: 'from-fuchsia-600/25 to-purple-600/10 border-fuchsia-500/40',
-    iconColor: 'text-fuchsia-400',
+    color: 'from-fuchsia-500/20 via-purple-600/15 to-slate-950/60 border-fuchsia-400/35 hover:border-fuchsia-300/70',
+    iconColor: 'text-fuchsia-300',
     badge: 'BG REMOVE',
     titleBn: 'ইমেজ ও ব্যাকগ্রাউন্ড রিমুভার',
     titleEn: 'Image & BG Remover',
@@ -88,8 +88,8 @@ const TOOL_CARDS = [
   {
     id: 'avatar',
     icon: UserCircle2,
-    color: 'from-cyan-600/25 to-teal-600/10 border-cyan-500/40',
-    iconColor: 'text-cyan-400',
+    color: 'from-cyan-500/20 via-teal-500/15 to-slate-950/60 border-cyan-400/35 hover:border-cyan-300/70',
+    iconColor: 'text-cyan-300',
     badge: 'FREE AVATAR',
     titleBn: 'অ্যাভাটার স্টুডিও',
     titleEn: 'Avatar Studio',
@@ -99,8 +99,8 @@ const TOOL_CARDS = [
   {
     id: 'music',
     icon: Music,
-    color: 'from-violet-600/25 to-indigo-600/10 border-violet-500/40',
-    iconColor: 'text-violet-400',
+    color: 'from-violet-500/20 via-blue-600/15 to-slate-950/60 border-violet-400/35 hover:border-violet-300/70',
+    iconColor: 'text-violet-300',
     badge: 'FREE BEATS',
     titleBn: 'মিউজিক ও বিট স্টুডিও',
     titleEn: 'Music & Beat Studio',
@@ -110,8 +110,8 @@ const TOOL_CARDS = [
   {
     id: 'extensions',
     icon: Blocks,
-    color: 'from-slate-800/80 to-slate-900 border-slate-700/80',
-    iconColor: 'text-amber-300',
+    color: 'from-slate-900/80 via-blue-950/40 to-slate-950/70 border-cyan-500/25 hover:border-cyan-400/60',
+    iconColor: 'text-orange-300',
     badge: 'EXTENSIBLE',
     titleBn: 'স্কিলস, কানেক্টর ও প্লাগিনস',
     titleEn: 'Skills, Connectors & Plugins',
@@ -121,8 +121,8 @@ const TOOL_CARDS = [
   {
     id: 'profile',
     icon: Sliders,
-    color: 'from-slate-800/80 to-slate-900 border-slate-700/80',
-    iconColor: 'text-violet-300',
+    color: 'from-slate-900/80 via-purple-950/40 to-slate-950/70 border-purple-500/25 hover:border-purple-400/60',
+    iconColor: 'text-purple-300',
     badge: 'AI MEMORY',
     titleBn: 'স্টাইল, ইনস্ট্রাকশন ও মেমোরি',
     titleEn: 'Style, Instructions & Memory',
@@ -132,7 +132,7 @@ const TOOL_CARDS = [
   {
     id: 'integrations',
     icon: Link2,
-    color: 'from-slate-800/80 to-slate-900 border-slate-700/80',
+    color: 'from-slate-900/80 via-cyan-950/40 to-slate-950/70 border-sky-500/25 hover:border-sky-400/60',
     iconColor: 'text-sky-300',
     badge: 'SHORTCUTS',
     titleBn: 'ক্যানভা ও ক্যাপকাট এডিটর',
@@ -143,8 +143,8 @@ const TOOL_CARDS = [
   {
     id: 'settings',
     icon: Settings,
-    color: 'from-slate-800/80 to-slate-900 border-slate-700/80',
-    iconColor: 'text-slate-300',
+    color: 'from-slate-900/80 via-pink-950/30 to-slate-950/70 border-pink-500/25 hover:border-pink-400/60',
+    iconColor: 'text-pink-300',
     badge: 'OPTIONAL API',
     titleBn: 'API ও সেটিংস',
     titleEn: 'API Keys & Settings',
@@ -159,31 +159,41 @@ export default function HomeDashboard({ lang, profile, onSelectTab }) {
 
   return (
     <div className="space-y-5">
-      {/* Hero Banner */}
-      <div className="bg-gradient-to-br from-indigo-950/70 via-slate-900 to-slate-900 border border-indigo-500/30 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
-            <Sparkles size={12} />
-            {isBn ? 'সব ১২টি টুল চালু — কোনো API Key ছাড়াই ফ্রি!' : 'All 12 Creator Tools Ready — 100% Free Default!'}
+      {/* NEX AI Living Aurora Hero Banner */}
+      <div className="relative overflow-hidden nex-glass nex-card-glow border rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="h-[3px] nex-shimmer-bar absolute top-0 inset-x-0" aria-hidden="true" />
+        <div className="flex items-start gap-3.5">
+          <img
+            src="./icon-192.png"
+            alt="NEX AI"
+            className="w-14 h-14 rounded-2xl object-cover shadow-lg shadow-cyan-500/25 border border-white/15 shrink-0 hidden sm:block"
+          />
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200">
+              <Sparkles size={12} />
+              {isBn
+                ? 'NEX AI থিম · সব ১২টি টুল ফ্রি ডিফল্ট!'
+                : 'NEX AI Aurora · All 12 Creator Tools Free!'}
+            </div>
+            <h2 className="text-xl sm:text-2xl font-extrabold nex-gradient-text">
+              {isBn
+                ? `স্বাগতম${profile?.displayName && profile.displayName !== 'Creator' ? `, ${profile.displayName}` : ''}! কী তৈরি করবেন?`
+                : `Welcome${profile?.displayName && profile.displayName !== 'Creator' ? `, ${profile.displayName}` : ''}! Choose a Studio`}
+            </h2>
+            <p className="text-xs text-slate-300/85">
+              {isBn
+                ? 'যেকোনো কার্ডে ট্যাপ করে শুরু করুন—লাইভ চ্যাট, থাম্বনেইল, ভয়েস ওভার, স্ক্রিপ্ট, ভিডিও এডিটর, মিউজিক ও মেমোরি সব একসাথে!'
+                : 'Tap any studio card below to start—Live Chat, Thumbnail Maker, Voiceover, Script, Video Editor, Music & AI Memory.'}
+            </p>
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-white">
-            {isBn
-              ? `স্বাগতম${profile?.displayName && profile.displayName !== 'Creator' ? `, ${profile.displayName}` : ''}! কী তৈরি করবেন?`
-              : `Welcome${profile?.displayName && profile.displayName !== 'Creator' ? `, ${profile.displayName}` : ''}! Choose a Studio`}
-          </h2>
-          <p className="text-xs text-slate-400">
-            {isBn
-              ? 'নিচের যেকোনো কার্ডে ট্যাপ করে সরাসরি কাজ শুরু করুন—থাম্বনেইল, ভয়েস ওভার, স্ক্রিপ্ট, ভিডিও এডিটর, লাইভ চ্যাট সব এখানেই!'
-              : 'Tap any studio card below to launch—Thumbnail Maker, Voiceover, Script, Video Editor, Live Voice Chat & more.'}
-          </p>
         </div>
 
         <button
           type="button"
           onClick={() => onSelectTab('profile')}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/40 text-violet-200 text-xs font-medium transition"
+          className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/40 text-purple-100 text-xs font-medium transition"
         >
-          <Brain size={15} className="text-violet-300" />
+          <Brain size={15} className="text-cyan-300" />
           <span>
             {isBn
               ? `AI মেমোরি: ${mem.facts.length}টি তথ্য শেখা`
@@ -201,20 +211,20 @@ export default function HomeDashboard({ lang, profile, onSelectTab }) {
               key={card.id}
               type="button"
               onClick={() => onSelectTab(card.id)}
-              className={`group text-start rounded-2xl p-4 bg-gradient-to-br ${card.color} border hover:scale-[1.01] active:scale-[0.99] transition-all flex flex-col justify-between gap-3`}
+              className={`group text-start rounded-2xl p-4 nex-glass bg-gradient-to-br ${card.color} border hover:scale-[1.015] active:scale-[0.985] transition-all flex flex-col justify-between gap-3`}
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="w-10 h-10 rounded-xl bg-slate-950/70 border border-white/10 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-xl bg-slate-950/75 border border-white/15 flex items-center justify-center shadow-inner">
                     <Icon size={20} className={card.iconColor} />
                   </div>
-                  <span className="text-[9px] font-bold tracking-wider px-2 py-0.5 rounded-full bg-slate-950/60 text-slate-200 border border-white/10">
+                  <span className="text-[9px] font-bold tracking-wider px-2 py-0.5 rounded-full bg-slate-950/70 text-cyan-100 border border-white/15">
                     {card.badge}
                   </span>
                 </div>
 
                 <div>
-                  <h3 className="font-bold text-sm text-white group-hover:text-indigo-200 transition leading-snug">
+                  <h3 className="font-bold text-sm text-white group-hover:text-cyan-200 transition leading-snug">
                     {isBn ? card.titleBn : card.titleEn}
                   </h3>
                   <p className="text-[11px] text-slate-300/80 mt-1 leading-relaxed line-clamp-2">
@@ -223,7 +233,7 @@ export default function HomeDashboard({ lang, profile, onSelectTab }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-1 text-[11px] font-semibold text-indigo-300 group-hover:translate-x-0.5 transition">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-cyan-300 group-hover:text-orange-300 group-hover:translate-x-0.5 transition">
                 <span>{isBn ? 'ওপেন করুন' : 'Open Studio'}</span>
                 <ArrowRight size={12} />
               </div>

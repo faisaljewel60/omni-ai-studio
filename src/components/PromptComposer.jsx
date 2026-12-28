@@ -177,17 +177,17 @@ export default function PromptComposer({
       : t(lang, 'voiceInput');
 
   return (
-    <div className="bg-slate-900 border border-slate-800 focus-within:border-indigo-500/70 rounded-2xl p-4 space-y-3 transition">
+    <div className="nex-glass border border-cyan-400/25 focus-within:border-cyan-400/70 rounded-2xl p-4 space-y-3 transition shadow-lg shadow-blue-950/30">
       <textarea
         rows={rows}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder={placeholder || t(lang, 'promptPlaceholder')}
-        className="w-full bg-transparent outline-none resize-y text-sm leading-relaxed text-slate-100 placeholder:text-slate-500"
+        className="w-full bg-transparent outline-none resize-y text-sm leading-relaxed text-slate-100 placeholder:text-slate-400/80"
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-white/10">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -196,7 +196,7 @@ export default function PromptComposer({
             className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition ${
               isRecording
                 ? 'bg-rose-600 text-white animate-pulse'
-                : 'bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-60'
+                : 'bg-slate-900/90 border border-cyan-400/30 text-cyan-100 hover:bg-cyan-500/20 disabled:opacity-60'
             }`}
           >
             {voiceMode === 'transcribing' ? (
@@ -204,7 +204,7 @@ export default function PromptComposer({
             ) : isRecording ? (
               <Square size={14} />
             ) : (
-              <Mic size={14} />
+              <Mic size={14} className="text-cyan-300" />
             )}
             {voiceLabel}
           </button>
@@ -213,7 +213,7 @@ export default function PromptComposer({
             value={micLang}
             onChange={(e) => setMicLang(e.target.value)}
             aria-label="Mic Language"
-            className="bg-slate-800 border border-slate-700 rounded-xl px-2 py-2 text-[11px] text-slate-200"
+            className="bg-slate-900/90 border border-purple-400/30 rounded-xl px-2 py-2 text-[11px] text-slate-200"
           >
             <option value="auto">🌐 Auto</option>
             <option value="bn-BD">বাংলা (BD)</option>
@@ -227,7 +227,7 @@ export default function PromptComposer({
             <button
               type="button"
               onClick={onEnhancePrompt}
-              className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-300 transition"
+              className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/35 text-purple-200 transition"
               title={t(lang, 'studioBadges.enhancePrompt')}
             >
               <Wand2 size={13} />
@@ -239,7 +239,7 @@ export default function PromptComposer({
             <button
               type="button"
               onClick={() => onChange('')}
-              className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition"
+              className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs text-slate-400 hover:text-slate-200 hover:bg-white/5 transition"
               title={t(lang, 'clear')}
             >
               <Trash2 size={14} />
@@ -247,7 +247,7 @@ export default function PromptComposer({
             </button>
           )}
 
-          <span className="text-[11px] text-slate-500 px-1">
+          <span className="text-[11px] text-slate-400 px-1">
             {count} {countLabel}
           </span>
         </div>
@@ -268,7 +268,7 @@ export default function PromptComposer({
             type="button"
             onClick={onGenerate}
             disabled={!canGenerate}
-            className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 rounded-xl text-sm font-medium flex items-center gap-2 transition"
+            className="nex-gradient-btn disabled:opacity-45 disabled:cursor-not-allowed px-5 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 transition"
           >
             {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
             {loading ? t(lang, 'generating') : t(lang, 'generate')}

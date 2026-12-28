@@ -556,30 +556,30 @@ export default function LiveVoiceChat({
 
   const orbRingStyle =
     status === 'listening' || status === 'recording_whisper'
-      ? 'from-emerald-500 to-teal-400 shadow-emerald-500/40 scale-105 animate-pulse'
+      ? 'nex-live-orb-listening scale-105 animate-pulse'
       : status === 'thinking'
-      ? 'from-violet-500 to-fuchsia-500 shadow-violet-500/40 animate-pulse'
+      ? 'nex-live-orb animate-pulse'
       : status === 'speaking'
-      ? 'from-indigo-500 to-sky-400 shadow-indigo-500/50 scale-105 animate-pulse'
-      : 'from-indigo-600 to-violet-600 shadow-indigo-950/40 hover:from-indigo-500 hover:to-violet-500';
+      ? 'nex-live-orb scale-105 animate-pulse'
+      : 'nex-live-orb hover:scale-105';
 
   return (
     <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold flex items-center gap-2">
-            <Phone className="text-emerald-400" size={22} />
+          <h2 className="text-2xl font-extrabold flex items-center gap-2 nex-gradient-text">
+            <Phone className="text-cyan-400 shrink-0" size={22} />
             {t(lang, 'liveChat.title')}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">{t(lang, 'liveChat.subtitle')}</p>
+          <p className="text-xs text-slate-300/80 mt-0.5">{t(lang, 'liveChat.subtitle')}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={speechLang}
             onChange={(e) => setSpeechLang(e.target.value)}
-            className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-medium"
+            className="bg-slate-900/90 border border-cyan-400/30 rounded-xl px-2.5 py-1.5 text-xs font-medium"
           >
             {LIVE_LANG_OPTIONS.map((opt) => (
               <option key={opt.code} value={opt.code}>
@@ -591,7 +591,7 @@ export default function LiveVoiceChat({
           <select
             value={provider}
             onChange={(e) => setProvider(e.target.value)}
-            className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs"
+            className="bg-slate-900/90 border border-purple-400/30 rounded-xl px-2.5 py-1.5 text-xs"
           >
             <option value="free">Free AI (Default · No Key)</option>
             <option value="gemini">Gemini (BYOK{keys.gemini?.trim() ? ' ✓' : ''})</option>
@@ -604,7 +604,7 @@ export default function LiveVoiceChat({
       {/* Live Status Badges: Auto-Detected Language + Self-Learning AI Memory */}
       <div className="flex flex-wrap items-center gap-2 text-[11px]">
         {speechLang === 'auto' && (
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-600/20 border border-sky-500/40 text-sky-300">
+          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200">
             <Globe size={12} />
             Auto: {detectedLangLabel}
           </span>
@@ -614,8 +614,8 @@ export default function LiveVoiceChat({
           onClick={onOpenProfile}
           className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition ${
             justLearned
-              ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200 animate-pulse'
-              : 'bg-violet-600/20 border-violet-500/40 text-violet-300 hover:bg-violet-600/30'
+              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 animate-pulse'
+              : 'bg-purple-500/15 border-purple-400/40 text-purple-200 hover:bg-purple-500/25'
           }`}
         >
           <Brain size={12} />
@@ -626,16 +626,16 @@ export default function LiveVoiceChat({
       </div>
 
       {/* 2-Voice Selector: ONLY Male & Female */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="nex-glass border border-cyan-400/25 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-400 me-1">{t(lang, 'liveChat.chooseVoice')}:</span>
+          <span className="text-xs text-slate-300 me-1">{t(lang, 'liveChat.chooseVoice')}:</span>
           <button
             type="button"
             onClick={() => setGender('male')}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition ${
               gender === 'male'
-                ? 'bg-sky-600/25 border-sky-500 text-sky-200'
-                : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                ? 'bg-cyan-500/25 border-cyan-400 text-cyan-100 shadow-sm shadow-cyan-500/25'
+                : 'bg-slate-900/80 border-white/10 text-slate-300 hover:bg-white/10'
             }`}
           >
             <User size={14} />
@@ -646,8 +646,8 @@ export default function LiveVoiceChat({
             onClick={() => setGender('female')}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition ${
               gender === 'female'
-                ? 'bg-fuchsia-600/25 border-fuchsia-500 text-fuchsia-200'
-                : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                ? 'bg-pink-500/25 border-pink-400 text-pink-100 shadow-sm shadow-pink-500/25'
+                : 'bg-slate-900/80 border-white/10 text-slate-300 hover:bg-white/10'
             }`}
           >
             <User size={14} />
@@ -660,7 +660,7 @@ export default function LiveVoiceChat({
             value={speechRate}
             onChange={(e) => setSpeechRate(Number(e.target.value))}
             aria-label="Voice Speed"
-            className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-slate-200"
+            className="bg-slate-900/90 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-slate-100"
           >
             <option value={0.98}>Speed: Normal (1.0x)</option>
             <option value={1.15}>Speed: Fluent (1.2x)</option>
@@ -670,20 +670,21 @@ export default function LiveVoiceChat({
           <button
             type="button"
             onClick={handleTestVoice}
-            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-2 rounded-xl text-xs text-slate-200 transition"
+            className="flex items-center gap-1.5 bg-slate-900/90 hover:bg-white/10 border border-cyan-400/30 px-3 py-2 rounded-xl text-xs text-cyan-100 transition"
           >
-            <Volume2 size={14} className="text-emerald-400" />
+            <Volume2 size={14} className="text-cyan-300" />
             {t(lang, 'liveChat.testVoice')}
           </button>
         </div>
       </div>
 
       {/* Main Live Voice Call Stage */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-5">
+      <div className="nex-glass nex-card-glow border rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-5 relative overflow-hidden">
+        <div className="h-[2.5px] nex-shimmer-bar absolute top-0 inset-x-0" aria-hidden="true" />
         <button
           type="button"
           onClick={handleStartOrOrbClick}
-          className={`w-40 h-40 rounded-full bg-gradient-to-br ${orbRingStyle} shadow-2xl flex flex-col items-center justify-center gap-2 text-white transition-all duration-300 focus:outline-none ring-4 ring-white/10`}
+          className={`w-40 h-40 rounded-full ${orbRingStyle} flex flex-col items-center justify-center gap-2 text-white transition-all duration-300 focus:outline-none ring-4 ring-white/15`}
         >
           {status === 'thinking' ? (
             <Loader2 size={44} className="animate-spin" />

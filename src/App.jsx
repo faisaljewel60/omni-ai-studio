@@ -261,16 +261,20 @@ export default function App() {
   const isStudioTab = ['script', 'voice', 'thumbnail', 'image', 'video', 'music'].includes(activeTab);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row font-sans">
+    <div className="min-h-screen bg-[#050816] text-slate-100 flex flex-col md:flex-row font-sans relative overflow-x-clip">
+      {/* Full-Screen Gemini-Style Living NEX AI Aurora Background */}
+      <div className="nex-aurora-bg" aria-hidden="true" />
+
       {/* Mobile Top App Bar (Android Status-Bar Safe Padding + Full Menu Drawer Button) */}
-      <header className="md:hidden sticky top-0 z-40 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 pb-3 android-safe-top">
+      <header className="md:hidden sticky top-0 z-40 nex-glass border-b border-cyan-400/20 px-4 pb-3 android-safe-top">
+        <div className="h-[2.5px] nex-shimmer-bar absolute top-0 inset-x-0" aria-hidden="true" />
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open All Tools Menu"
-              className="p-2 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-200 active:scale-95 transition shrink-0"
+              className="p-2 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 active:scale-95 transition shrink-0"
             >
               <Menu size={20} />
             </button>
@@ -284,23 +288,25 @@ export default function App() {
                 <img
                   src={profile.activeAvatarUrl}
                   alt={profile.displayName}
-                  className="w-8 h-8 rounded-xl object-cover border border-indigo-500/60 shrink-0"
+                  className="w-8 h-8 rounded-xl object-cover border border-cyan-400/60 shrink-0"
                 />
               ) : (
                 <img
                   src="./icon-192.png"
-                  alt="App Icon"
-                  className="w-8 h-8 rounded-xl object-cover shadow-sm shrink-0"
+                  alt="NEX AI Icon"
+                  className="w-8 h-8 rounded-xl object-cover shadow-md shadow-cyan-500/25 shrink-0"
                 />
               )}
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-sm leading-tight truncate">{t(lang, 'appName')}</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-600/30 text-indigo-300 font-semibold">
-                    v3.7
+                  <span className="font-extrabold text-sm leading-tight truncate nex-gradient-text">
+                    {t(lang, 'appName')}
+                  </span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/30 text-cyan-200 font-semibold">
+                    v3.8
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 truncate">{getTabLabel(activeTab)}</p>
+                <p className="text-[11px] text-slate-300/80 truncate">{getTabLabel(activeTab)}</p>
               </div>
             </button>
           </div>
@@ -309,7 +315,7 @@ export default function App() {
             value={lang}
             onChange={(e) => changeLanguage(e.target.value)}
             aria-label={t(lang, 'language')}
-            className="bg-slate-800 text-xs rounded-xl px-2 py-1.5 border border-slate-700 max-w-[115px] shrink-0"
+            className="bg-slate-900/90 text-xs rounded-xl px-2 py-1.5 border border-purple-400/30 max-w-[115px] shrink-0"
           >
             {LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>
@@ -321,11 +327,11 @@ export default function App() {
 
         {/* Instant Back-to-All-Tools Bar whenever inside any specific studio on mobile */}
         {activeTab !== 'home' && (
-          <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+          <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-white/10">
             <button
               type="button"
               onClick={() => switchTab('home')}
-              className="flex items-center gap-1.5 text-xs font-semibold text-indigo-300 hover:text-indigo-200"
+              className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300 hover:text-cyan-200"
             >
               <ArrowLeft size={14} />
               <span>{isBn ? 'সব টুলস (হোম)' : 'All Tools (Home)'}</span>
@@ -333,7 +339,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 border border-slate-700"
+              className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-100 border border-cyan-400/30"
             >
               {isBn ? 'অন্য টুল বেছে নিন ▾' : 'Switch Tool ▾'}
             </button>
@@ -345,19 +351,22 @@ export default function App() {
       {drawerOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="relative z-10 w-72 max-w-[85vw] bg-slate-900 border-e border-slate-800 h-full flex flex-col android-safe-top pb-6 px-4 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-800">
+          <div className="relative z-10 w-72 max-w-[85vw] nex-glass border-e border-cyan-400/25 h-full flex flex-col android-safe-top pb-6 px-4 shadow-2xl">
+            <div className="h-[2.5px] nex-shimmer-bar absolute top-0 inset-x-0" aria-hidden="true" />
+            <div className="flex items-center justify-between pb-3 mb-2 border-b border-white/10">
               <div className="flex items-center gap-2">
-                <img src="./icon-192.png" alt="App Icon" className="w-7 h-7 rounded-lg object-cover" />
-                <span className="font-bold text-sm">{isBn ? 'সব টুলস (১২টি)' : 'All Studio Tools'}</span>
+                <img src="./icon-192.png" alt="NEX AI Icon" className="w-7 h-7 rounded-lg object-cover" />
+                <span className="font-bold text-sm nex-gradient-text">
+                  {isBn ? 'সব টুলস (১২টি)' : 'All Studio Tools'}
+                </span>
               </div>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-300"
+                className="p-1.5 rounded-lg bg-slate-800/80 text-slate-200"
                 aria-label="Close menu"
               >
                 <X size={18} />
@@ -372,8 +381,8 @@ export default function App() {
                   onClick={() => switchTab(id)}
                   className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium transition ${
                     activeTab === id
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-slate-200 hover:bg-slate-800'
+                      ? 'nex-gradient-btn shadow-md'
+                      : 'text-slate-200 hover:bg-white/5'
                   }`}
                 >
                   <Icon size={18} className="shrink-0" />
@@ -386,8 +395,9 @@ export default function App() {
       )}
 
       {/* Desktop Left Sidebar */}
-      <aside className="hidden md:flex w-64 bg-slate-900 border-e border-slate-800 p-4 flex-col gap-3 shrink-0 min-h-screen sticky top-0 max-h-screen">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <aside className="hidden md:flex relative z-20 w-64 nex-glass border-e border-cyan-400/20 p-4 flex-col gap-3 shrink-0 min-h-screen sticky top-0 max-h-screen">
+        <div className="h-[2.5px] nex-shimmer-bar absolute top-0 inset-x-0" aria-hidden="true" />
+        <div className="flex items-center gap-2.5 min-w-0 pt-1">
           <button
             type="button"
             onClick={() => switchTab('avatar')}
@@ -398,21 +408,23 @@ export default function App() {
               <img
                 src={profile.activeAvatarUrl}
                 alt={profile.displayName}
-                className="w-9 h-9 rounded-xl object-cover border border-indigo-500/60"
+                className="w-9 h-9 rounded-xl object-cover border border-cyan-400/60"
               />
             ) : (
               <img
                 src="./icon-192.png"
-                alt="App Icon"
-                className="w-9 h-9 rounded-xl object-cover shadow-sm"
+                alt="NEX AI Icon"
+                className="w-9 h-9 rounded-xl object-cover shadow-md shadow-cyan-500/25"
               />
             )}
           </button>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h1 className="font-bold text-base leading-tight truncate">{t(lang, 'appName')}</h1>
-              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-600/25 text-indigo-300 font-semibold">
-                v3.7
+              <h1 className="font-extrabold text-base leading-tight truncate nex-gradient-text">
+                {t(lang, 'appName')}
+              </h1>
+              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/30 text-cyan-200 font-semibold">
+                v3.8
               </span>
             </div>
             <p className="text-[11px] text-slate-400 truncate">
@@ -429,8 +441,8 @@ export default function App() {
               onClick={() => switchTab(id)}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition ${
                 activeTab === id
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-800'
+                  ? 'nex-gradient-btn shadow-md'
+                  : 'text-slate-300 hover:bg-white/5 hover:text-white'
               }`}
             >
               <Icon size={18} className="shrink-0" />
@@ -439,13 +451,13 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="mt-auto pt-3 border-t border-slate-800 flex items-center gap-2">
-          <Globe size={16} className="text-slate-400 shrink-0" />
+        <div className="mt-auto pt-3 border-t border-white/10 flex items-center gap-2">
+          <Globe size={16} className="text-cyan-400 shrink-0" />
           <select
             value={lang}
             onChange={(e) => changeLanguage(e.target.value)}
             aria-label={t(lang, 'language')}
-            className="bg-slate-800 text-xs rounded-lg px-2 py-1.5 flex-1 border border-slate-700"
+            className="bg-slate-900/90 text-xs rounded-lg px-2 py-1.5 flex-1 border border-purple-400/30"
           >
             {LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>
@@ -457,7 +469,7 @@ export default function App() {
       </aside>
 
       {/* Main Content Area (extra bottom padding on mobile for sticky bottom nav) */}
-      <main className="flex-1 p-4 pb-28 md:p-8 md:pb-10 max-w-5xl mx-auto w-full">
+      <main className="relative z-10 flex-1 p-4 pb-28 md:p-8 md:pb-10 max-w-5xl mx-auto w-full">
         {toast && (
           <div
             role="status"
@@ -658,8 +670,9 @@ export default function App() {
       {/* Mobile Sticky Bottom Navigation Bar (Always Visible in Android APK & Phone Browsers) */}
       <nav
         aria-label="Mobile Quick Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur border-t border-slate-800 px-2 pt-1.5 android-safe-bottom"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 nex-glass border-t border-cyan-400/20 px-2 pt-2 android-safe-bottom"
       >
+        <div className="h-[2px] nex-shimmer-bar absolute top-0 inset-x-0" aria-hidden="true" />
         <div className="grid grid-cols-5 gap-1">
           {MOBILE_BOTTOM_NAV.map(({ id, icon: Icon, labelBn, labelEn }) => {
             const active = activeTab === id;
@@ -669,7 +682,7 @@ export default function App() {
                 type="button"
                 onClick={() => switchTab(id)}
                 className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-                  active ? 'text-indigo-300 bg-indigo-600/20' : 'text-slate-400 hover:text-slate-200'
+                  active ? 'nex-gradient-btn text-white shadow-sm' : 'text-slate-400 hover:text-cyan-200'
                 }`}
               >
                 <Icon size={18} />

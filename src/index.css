@@ -2,11 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --nex-cyan: #22d3ee;
+  --nex-blue: #3b82f6;
+  --nex-purple: #a855f7;
+  --nex-magenta: #ec4899;
+  --nex-coral: #fb923c;
+  --nex-bg: #050816;
+}
+
 body {
   font-family: 'Inter', 'Hind Siliguri', 'Noto Sans Arabic', system-ui, -apple-system, sans-serif;
+  background-color: var(--nex-bg);
+  color: #f1f5f9;
   overscroll-behavior-y: none;
 }
 
+/* Android APK safe-area spacing */
 .android-safe-top {
   padding-top: max(env(safe-area-inset-top, 0px), 28px);
 }
@@ -22,4 +34,233 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* =====================================================================
+ * NEX AI LIVING AURORA THEME (Gemini-Style Smooth Breathing Color Shift)
+ * Palette extracted directly from NEX AI logo:
+ * Cyan (#22D3EE) -> Blue (#3B82F6) -> Purple (#A855F7) -> Magenta (#EC4899) -> Coral (#FB923C)
+ * ===================================================================== */
+
+@keyframes nexGradientFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes nexAuroraDriftA {
+  0% {
+    transform: translate3d(-8%, -6%, 0) scale(1);
+    filter: hue-rotate(0deg);
+    opacity: 0.34;
+  }
+  33% {
+    transform: translate3d(10%, 8%, 0) scale(1.12);
+    filter: hue-rotate(38deg);
+    opacity: 0.44;
+  }
+  66% {
+    transform: translate3d(-4%, 14%, 0) scale(0.96);
+    filter: hue-rotate(-28deg);
+    opacity: 0.36;
+  }
+  100% {
+    transform: translate3d(-8%, -6%, 0) scale(1);
+    filter: hue-rotate(0deg);
+    opacity: 0.34;
+  }
+}
+
+@keyframes nexAuroraDriftB {
+  0% {
+    transform: translate3d(8%, 10%, 0) scale(1.05);
+    filter: hue-rotate(0deg);
+    opacity: 0.28;
+  }
+  50% {
+    transform: translate3d(-12%, -8%, 0) scale(1.16);
+    filter: hue-rotate(-45deg);
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate3d(8%, 10%, 0) scale(1.05);
+    filter: hue-rotate(0deg);
+    opacity: 0.28;
+  }
+}
+
+@keyframes nexBorderBreathe {
+  0%, 100% {
+    border-color: rgba(34, 211, 238, 0.34);
+    box-shadow: 0 0 24px -8px rgba(34, 211, 238, 0.35);
+  }
+  25% {
+    border-color: rgba(59, 130, 246, 0.42);
+    box-shadow: 0 0 26px -8px rgba(59, 130, 246, 0.38);
+  }
+  50% {
+    border-color: rgba(168, 85, 247, 0.45);
+    box-shadow: 0 0 28px -8px rgba(168, 85, 247, 0.42);
+  }
+  75% {
+    border-color: rgba(251, 146, 60, 0.4);
+    box-shadow: 0 0 26px -8px rgba(236, 72, 153, 0.38);
+  }
+}
+
+/* Full-screen living Gemini-like ambient color backdrop */
+.nex-aurora-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 18% 12%, rgba(15, 23, 52, 0.95), #050816 65%);
+}
+
+.nex-aurora-bg::before,
+.nex-aurora-bg::after {
+  content: '';
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform, filter, opacity;
+}
+
+.nex-aurora-bg::before {
+  width: 68vmax;
+  height: 68vmax;
+  top: -22vmax;
+  left: -18vmax;
+  background: radial-gradient(
+    circle at 40% 40%,
+    rgba(34, 211, 238, 0.46) 0%,
+    rgba(59, 130, 246, 0.36) 35%,
+    rgba(168, 85, 247, 0.22) 62%,
+    transparent 76%
+  );
+  animation: nexAuroraDriftA 16s ease-in-out infinite;
+}
+
+.nex-aurora-bg::after {
+  width: 64vmax;
+  height: 64vmax;
+  bottom: -24vmax;
+  right: -16vmax;
+  background: radial-gradient(
+    circle at 55% 55%,
+    rgba(236, 72, 153, 0.42) 0%,
+    rgba(251, 146, 60, 0.34) 36%,
+    rgba(168, 85, 247, 0.24) 64%,
+    transparent 76%
+  );
+  animation: nexAuroraDriftB 19s ease-in-out infinite;
+}
+
+/* Flowing Gemini/NEX AI gradient bar */
+.nex-shimmer-bar {
+  background: linear-gradient(
+    90deg,
+    #22d3ee,
+    #3b82f6,
+    #a855f7,
+    #ec4899,
+    #fb923c,
+    #22d3ee
+  );
+  background-size: 300% 100%;
+  animation: nexGradientFlow 8s ease infinite;
+}
+
+/* Flowing NEX AI gradient text */
+.nex-gradient-text {
+  background: linear-gradient(
+    90deg,
+    #22d3ee 0%,
+    #60a5fa 28%,
+    #c084fc 56%,
+    #f472b6 78%,
+    #fb923c 100%
+  );
+  background-size: 260% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: nexGradientFlow 7s ease infinite;
+}
+
+/* Primary living gradient button / active tab pill */
+.nex-gradient-btn {
+  background: linear-gradient(
+    115deg,
+    #06b6d4 0%,
+    #2563eb 32%,
+    #9333ea 64%,
+    #ec4899 84%,
+    #f97316 100%
+  );
+  background-size: 260% 260%;
+  animation: nexGradientFlow 9s ease infinite;
+  color: #ffffff;
+  box-shadow: 0 8px 24px -8px rgba(59, 130, 246, 0.55);
+}
+
+.nex-gradient-btn:hover {
+  filter: brightness(1.08);
+}
+
+/* Translucent deep-navy glass surfaces */
+.nex-glass {
+  background: rgba(9, 15, 34, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.nex-card-glow {
+  animation: nexBorderBreathe 12s ease-in-out infinite;
+}
+
+/* Living Gemini-like breathing orb for Live Voice Chat */
+.nex-live-orb {
+  background: linear-gradient(
+    135deg,
+    #22d3ee 0%,
+    #3b82f6 28%,
+    #a855f7 56%,
+    #ec4899 80%,
+    #fb923c 100%
+  );
+  background-size: 300% 300%;
+  animation: nexGradientFlow 6s ease infinite;
+  box-shadow:
+    0 0 42px -4px rgba(34, 211, 238, 0.52),
+    0 0 70px -10px rgba(168, 85, 247, 0.45);
+}
+
+.nex-live-orb-listening {
+  background: linear-gradient(135deg, #10b981 0%, #22d3ee 48%, #3b82f6 100%);
+  background-size: 260% 260%;
+  animation: nexGradientFlow 3.5s ease infinite;
+  box-shadow:
+    0 0 48px -2px rgba(34, 211, 238, 0.65),
+    0 0 80px -10px rgba(16, 185, 129, 0.55);
+}
+
+/* Respect accessibility reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .nex-aurora-bg::before,
+  .nex-aurora-bg::after,
+  .nex-shimmer-bar,
+  .nex-gradient-text,
+  .nex-gradient-btn,
+  .nex-card-glow,
+  .nex-live-orb,
+  .nex-live-orb-listening {
+    animation: none !important;
+  }
 }
