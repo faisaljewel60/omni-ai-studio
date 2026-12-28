@@ -1,0 +1,341 @@
+import React, { useState } from 'react';
+import {
+  CheckCircle2,
+  Plus,
+  X,
+  Sparkles,
+  Sliders,
+  Heart,
+  ScrollText,
+  UserCircle2,
+} from 'lucide-react';
+import { t } from '../i18n/translations';
+import {
+  PRESET_INTERESTS,
+  WRITING_STYLES,
+  VISUAL_STYLES,
+  VOICE_STYLES,
+  buildPersonalizationContext,
+} from '../services/studioStore';
+
+const INSTRUCTION_PRESETS = [
+  {
+    label: 'YouTube Creator (BN/EN)',
+    text: 'Always open with a 3-second curiosity hook, use short punchy sentences for voiceover, include [B-ROLL] visual cues, and end with 2 thumbnail title ideas.',
+  },
+  {
+    label: 'Short Reels / Shorts Coach',
+    text: 'Keep scripts under 130 words (45 seconds), high energy, direct second-person ("you"), zero fluff, and finish with a sharp call-to-comment.',
+  },
+  {
+    label: 'Clear Educator',
+    text: 'Explain concepts step-by-step using simple everyday analogies, bullet points, and a 3-point takeaway summary at the bottom.',
+  },
+  {
+    label: 'Concise Executive',
+    text: 'Be crisp, structured, and data-minded. Avoid hype, filler adjectives, or repetition. Deliver actionable points first.',
+  },
+];
+
+export default function ProfileStylePanel({
+  lang,
+  profile,
+  skills,
+  onChangeProfile,
+  onSaveProfile,
+  onOpenAvatarStudio,
+}) {
+  const [customInterest, setCustomInterest] = useState('');
+
+  const toggleInterest = (tag) => {
+    const exists = profile.interests.includes(tag);
+    const next = exists
+      ? profile.interests.filter((i) => i !== tag)
+      : [...profile.interests, tag];
+    onChangeProfile({ ...profile, interests: next });
+  };
+
+  const handleAddInterest = (e) => {
+    e.preventDefault();
+    const cleaned = customInterest.trim();
+    if (!cleaned) return;
+    if (!profile.interests.includes(cleaned)) {
+      onChangeProfile({ ...profile, interests: [...profile.interests, cleaned] });
+    }
+    setCustomInterest('');
+  };
+
+  const allInterestOptions = [
+    ...new Set([...PRESET_INTERESTS, ...(profile.interests || [])]),
+  ];
+
+  const contextPreview = buildPersonalizationContext({
+    profile,
+    skills,
+    category: 'script',
+  });
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold">{t(lang, 'profile.title')}</h2>
+          <p className="text-xs text-slate-400 mt-0.5">{t(lang, 'profile.subtitle')}</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onSaveProfile}
+          className="bg-indigo-600 hover:bg-indigo-500 px-4 py-2 rounded-xl text-xs font-medium text-white flex items-center gap-1.5 transition"
+        >
+          <CheckCircle2 size={15} />
+          {t(lang, 'profile.saveProfile')}
+        </button>
+      </div>
+
+      {/* Creator Identity & Active Avatar */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+        <button
+          type="button"
+          onClick={onOpenAvatarStudio}
+          className="shrink-0 group relative"
+          title={t(lang, 'tabs.avatar')}
+        >
+          {profile.activeAvatarUrl ? (
+            <img
+              src={profile.activeAvatarUrl}
+              alt="Profile Avatar"
+              className="w-16 h-16 rounded-2xl object-cover border-2 border-indigo-500/60 group-hover:border-indigo-400 transition"
+            />
+          ) : (
+            <div className="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-indigo-400 group-hover:border-indigo-500 transition">
+              <UserCircle2 size={34} />
+            </div>
+          )}
+        </button>
+
+        <div className="grid sm:grid-cols-3 gap-3 flex-1 w-full">
+          <div>
+            <label className="block text-[11px] text-slate-400 mb-1">
+              {t(lang, 'profile.displayName')}
+            </label>
+            <input
+              type="text"
+              value={profile.displayName}
+              onChange={(e) => onChangeProfile({ ...profile, displayName: e.target.value })}
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-slate-400 mb-1">
+              {t(lang, 'profile.audience')}
+            </label>
+            <input
+              type="text"
+              value={profile.audience}
+              onChange={(e) => onChangeProfile({ ...profile, audience: e.target.value })}
+              placeholder="e.g. Young Tech Lovers, Students"
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-slate-400 mb-1">
+              {t(lang, 'profile.brandSignature')}
+            </label>
+            <input
+              type="text"
+              value={profile.brandSignature}
+              onChange={(e) => onChangeProfile({ ...profile, brandSignature: e.target.value })}
+              placeholder="Subscribe for more!"
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* CUSTOM INSTRUCTIONS CARD */}
+      <div className="bg-slate-900 border border-indigo-500/40 rounded-2xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-indigo-300">
+            <ScrollText size={16} />
+            <span>{t(lang, 'profile.customInstrTitle')}</span>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={Boolean(profile.customInstructionsEnabled)}
+              onChange={(e) =>
+                onChangeProfile({ ...profile, customInstructionsEnabled: e.target.checked })
+              }
+              className="accent-indigo-500 w-4 h-4 rounded"
+            />
+            {t(lang, 'profile.customInstrToggle')}
+          </label>
+        </div>
+
+        <p className="text-xs text-slate-400">{t(lang, 'profile.customInstrHint')}</p>
+
+        <textarea
+          rows={4}
+          value={profile.customInstructions || ''}
+          onChange={(e) => onChangeProfile({ ...profile, customInstructions: e.target.value })}
+          placeholder={t(lang, 'profile.customInstrPlaceholder')}
+          className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl p-3 text-xs leading-relaxed text-slate-100 outline-none resize-y"
+        />
+
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <span className="text-[11px] text-slate-400 me-1">{t(lang, 'profile.presetsLabel')}</span>
+          {INSTRUCTION_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() =>
+                onChangeProfile({
+                  ...profile,
+                  customInstructionsEnabled: true,
+                  customInstructions: preset.text,
+                })
+              }
+              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600/30 border border-slate-700 hover:border-indigo-500/50 text-[11px] text-slate-300 transition"
+            >
+              + {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* INTERESTS CARD */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-rose-300">
+          <Heart size={16} />
+          <span>{t(lang, 'profile.interestsTitle')}</span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {allInterestOptions.map((tag) => {
+            const active = profile.interests.includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => toggleInterest(tag)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition border ${
+                  active
+                    ? 'bg-indigo-600 border-indigo-500 text-white'
+                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                <span>{tag}</span>
+                {active && <X size={12} />}
+              </button>
+            );
+          })}
+        </div>
+
+        <form onSubmit={handleAddInterest} className="flex gap-2 pt-1">
+          <input
+            type="text"
+            value={customInterest}
+            onChange={(e) => setCustomInterest(e.target.value)}
+            placeholder={t(lang, 'profile.addInterestPlaceholder')}
+            className="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
+          />
+          <button
+            type="submit"
+            className="bg-slate-800 hover:bg-indigo-600 border border-slate-700 px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1 transition"
+          >
+            <Plus size={14} />
+            {t(lang, 'profile.addBtn')}
+          </button>
+        </form>
+      </div>
+
+      {/* STYLES CARD */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-emerald-300">
+            <Sliders size={16} />
+            <span>{t(lang, 'profile.stylesTitle')}</span>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={Boolean(profile.applyToAll)}
+              onChange={(e) => onChangeProfile({ ...profile, applyToAll: e.target.checked })}
+              className="accent-indigo-500 w-4 h-4 rounded"
+            />
+            {t(lang, 'profile.applyToAll')}
+          </label>
+        </div>
+
+        <div className="grid sm:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1.5">
+              {t(lang, 'profile.writingStyle')}
+            </label>
+            <select
+              value={profile.writingStyle}
+              onChange={(e) => onChangeProfile({ ...profile, writingStyle: e.target.value })}
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            >
+              {WRITING_STYLES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs text-slate-400 mb-1.5">
+              {t(lang, 'profile.visualStyle')}
+            </label>
+            <select
+              value={profile.visualStyle}
+              onChange={(e) => onChangeProfile({ ...profile, visualStyle: e.target.value })}
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            >
+              {VISUAL_STYLES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs text-slate-400 mb-1.5">
+              {t(lang, 'profile.voiceStyle')}
+            </label>
+            <select
+              value={profile.voiceStyle}
+              onChange={(e) => onChangeProfile({ ...profile, voiceStyle: e.target.value })}
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            >
+              {VOICE_STYLES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Live AI Context Preview */}
+      {contextPreview && (
+        <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-indigo-300">
+            <Sparkles size={14} />
+            <span>{t(lang, 'profile.livePreview')}</span>
+          </div>
+          <pre className="text-[11px] text-slate-400 whitespace-pre-wrap leading-relaxed">
+            {contextPreview}
+          </pre>
+        </div>
+      )}
+    </div>
+  );
+}

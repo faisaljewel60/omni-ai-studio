@@ -1,0 +1,20 @@
+name = "omni-ai-studio-proxy"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Comma-separated list of allowed frontend origins.
+# Leave empty to use safe defaults (localhost, Capacitor Android/iOS, and *.github.io).
+# Example: ALLOWED_ORIGINS = "https://yourname.github.io,https://localhost,http://localhost:5173"
+ALLOWED_ORIGINS = ""
+
+# Optional extra HTTPS domains allowed for /media-proxy (comma-separated).
+# Common providers (Runway, Luma, Replicate, fal.ai, Stability, Suno, Gemini, etc.) are already built in.
+ALLOWED_MEDIA_HOSTS = ""
+
+# Optional extra HTTPS domains allowed for /connector-proxy (comma-separated).
+# Discord, Slack, Zapier, Make, Telegram, Notion, and Google Apps Script are already built in.
+ALLOWED_CONNECTOR_HOSTS = ""
+
+# Recommended: set a private shared secret so only your app can use this worker:
+#   npx wrangler secret put PROXY_SECRET

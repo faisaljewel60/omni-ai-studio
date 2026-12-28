@@ -1,0 +1,8 @@
+{
+  "appId": "com.mafaj.omniaistudio",
+  "appName": "Omni AI Studio",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

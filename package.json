@@ -1,0 +1,33 @@
+{
+  "name": "omni-ai-studio",
+  "private": true,
+  "version": "3.0.0",
+  "description": "All-in-One Cross-Platform AI Creator Studio (BYOK) with Script/Chat, Voiceover, Image, Avatar Studio, Video/Music Proxy, Skills, Connectors, Plugins, Style & Custom Instructions.",
+  "author": "Faisal Ahamed Jewel <https://github.com/faisaljewel60>",
+  "homepage": "https://faisaljewel60.github.io/omni-ai-studio/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/faisaljewel60/omni-ai-studio.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2",
+    "lucide-react": "^0.453.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2",
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.14",
+    "vite": "^5.4.8"
+  }
+}
