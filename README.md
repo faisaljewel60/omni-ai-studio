@@ -1,7 +1,7 @@
-# ✨ Omni AI Studio (v3.0.0)
+# ✨ Omni AI Studio (v3.1.0)
 
-**অল-ইন-ওয়ান ক্রস-প্ল্যাটফর্ম AI ক্রিয়েটর হাব (BYOK — Bring Your Own Key)**  
-React + Vite + Tailwind CSS + Capacitor + PWA + Cloudflare Worker দিয়ে তৈরি আধুনিক AI স্টুডিও, যেখানে স্ক্রিপ্ট, ভয়েসওভার, ইমেজ, অ্যাভাটার, ভিডিও, মিউজিক, স্কিলস, কানেক্টরস, প্লাগিনস এবং কাস্টম ইনস্ট্রাকশন—সবকিছু এক জায়গায় ব্যবহার করা যায়।
+**অল-ইন-ওয়ান ক্রস-প্ল্যাটফর্ম AI ক্রিয়েটর হাব (BYOK — Bring Your Own Key + ফ্রি বাংলা ভয়েস)**  
+React + Vite + Tailwind CSS + Capacitor + PWA + Cloudflare Worker দিয়ে তৈরি আধুনিক AI স্টুডিও, যেখানে **লাইভ ভয়েস চ্যাটিং**, **ফ্রি বাংলা ভয়েস ওভার (পুরুষ ও নারী কণ্ঠ)**, স্ক্রিপ্ট, ইমেজ, অ্যাভাটার, ভিডিও, মিউজিক, স্কিলস, কানেক্টরস, প্লাগিনস এবং কাস্টম ইনস্ট্রাকশন—সবকিছু এক জায়গায় ব্যবহার করা যায়।
 
 ---
 
@@ -15,6 +15,11 @@ React + Vite + Tailwind CSS + Capacitor + PWA + Cloudflare Worker দিয়ে �
 
 ## 🚀 মূল ফিচারসমূহ (Key Features)
 
+### 0. 📞 Live Voice Chat (লাইভ ভয়েস চ্যাটিং — নতুন!)
+- **দুই-মুখী লাইভ কথোপকথন:** আপনি সরাসরি কথা বলবেন, অ্যাপ শুনবে এবং টেক্সট না দেখিয়েই সরাসরি **পুরুষ (Male)** অথবা **নারী (Female)** কণ্ঠে আপনার সমস্যার উত্তর ও সমাধান জানাবে।
+- **হ্যান্ডস-ফ্রি মোড ও Barge-in:** প্রতিটি উত্তরের পর মাইক্রোফোন অটো আবার শুনতে শুরু করে; AI কথা বলার মাঝেই ট্যাপ করে থামিয়ে নতুন প্রশ্ন করা যায়।
+- **ফ্রি ভয়েস ও ফ্রি AI সাপোর্ট:** শোনা ও পুরুষ/নারী কণ্ঠে উত্তর বলা ১০০% ফ্রি (কোনো পেইড TTS লাগে না); আর AI ব্রেইন হিসেবে **Google Gemini Free Tier** (অথবা OpenAI/Claude) ব্যবহার করা যায়।
+
 ### 1. 📝 Script & Chat Studio
 - **Multi-Provider AI:** Google Gemini (`2.5 Flash`, `2.5 Pro`, `2.0 Flash`), OpenAI (`GPT-4o Mini`, `GPT-4o`, `GPT-4.1 Mini`), এবং Anthropic Claude (`Claude Sonnet 4`, `3.7 Sonnet`, `3.5 Haiku` — Proxy বা ডাইরেক্ট ব্রাউজার মোড)।
 - **মাল্টি-টার্ন চ্যাট ও রিয়েল-টাইম স্ট্রিমিং** (চলমান জেনারেশন `Cancel` করার সুবিধা ও ট্যাব বদলালেও চ্যাট সংরক্ষিত থাকে)।
@@ -26,8 +31,8 @@ React + Vite + Tailwind CSS + Capacitor + PWA + Cloudflare Worker দিয়ে �
 - **AI Avatar Generator:** টেক্সট প্রম্পট অথবা **নিজের রেফারেন্স ছবি আপলোড** করে (`GPT Image 1` / `DALL-E 3`) 3D Pixar, Modern Anime, Photorealistic, Cyberpunk, Claymation ইত্যাদি স্টাইলে অ্যাভাটার তৈরি করুন।
 - **Avatar Gallery & Profile Avatar:** তৈরি করা অ্যাভাটার গ্যালারিতে সেভ করুন, সাইডবার প্রোফাইল অ্যাভাটার হিসেবে সেট করুন অথবা ১-ক্লিকে Video Studio-তে পাঠান।
 
-### 3. 🎙️ Voiceover, 🖼️ Image, 🎬 Video & 🎵 Music Studios
-- **Voiceover (ElevenLabs):** `Multilingual v2` ও `Flash v2.5`, ভয়েস প্রিসেট, Stability স্লাইডার এবং সরাসরি **MP3 ডাউনলোড**।
+### 3. 🎙️ Free Bangla Voiceover, 🖼️ Image, 🎬 Video & 🎵 Music Studios
+- **ফ্রি বাংলা ভয়েস ওভার (Zero Paid API):** কোনো পেইড কী ছাড়াই **পুরুষ (Male)** ও **নারী (Female)** কণ্ঠে বাংলা (`bn-BD` / `bn-IN`), English, Hindi ও Arabic ভয়েস ওভার, গতি/পিচ কন্ট্রোল, লাইভ প্লেব্যাক এবং Cloudflare Worker `/free-tts`-এর মাধ্যমে **ফ্রি MP3 ডাউনলোড**। (পাশাপাশি ElevenLabs Pro মোডও থাকছে।)
 - **Image Studio:** `GPT Image 1` ও `DALL-E 3`, ইউটিউব (`16:9`), রিলস/শর্টস (`9:16`) ও স্কয়ার (`1:1`) সাইজ, এবং **PNG ডাউনলোড**।
 - **Video & Music Studio:** নিরাপদ Cloudflare Worker Proxy-এর মাধ্যমে কাস্টম Video/Music API কল, **Async Job Status Polling**, ইন-অ্যাপ `<video>`/`<audio>` প্লেয়ার ও ডাউনলোড।
 

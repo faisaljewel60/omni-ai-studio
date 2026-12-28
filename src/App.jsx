@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   FileText,
+  Phone,
   Mic,
   Image,
   Video,
@@ -38,6 +39,7 @@ import {
   saveAvatarsList,
 } from './services/studioStore';
 import ScriptStudio from './components/ScriptStudio';
+import LiveVoiceChat from './components/LiveVoiceChat';
 import VoiceStudio from './components/VoiceStudio';
 import ImageStudio from './components/ImageStudio';
 import MediaStudio from './components/MediaStudio';
@@ -49,6 +51,7 @@ import SettingsPanel from './components/SettingsPanel';
 import HistoryPanel from './components/HistoryPanel';
 
 const NAV_ITEMS = [
+  { id: 'liveChat', icon: Phone },
   { id: 'script', icon: FileText },
   { id: 'voice', icon: Mic },
   { id: 'image', icon: Image },
@@ -305,6 +308,17 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'liveChat' && (
+          <LiveVoiceChat
+            lang={lang}
+            keys={keys}
+            profile={profile}
+            skills={skills}
+            onOpenSettings={() => switchTab('settings')}
+            onNotify={notify}
+          />
+        )}
+
         {activeTab === 'script' && (
           <ScriptStudio
             lang={lang}
@@ -332,6 +346,7 @@ export default function App() {
             keys={keys}
             prompt={prompts.voice}
             onPromptChange={(v) => setTabPrompt('voice', v)}
+            onOpenSettings={() => switchTab('settings')}
             onNotify={notify}
             onAddHistory={handleAddHistory}
           />

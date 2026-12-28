@@ -258,6 +258,46 @@ export default {
         });
       }
 
+      if (url.pathname === '/free-tts') {
+        if (request.method !== 'POST') {
+          return jsonResponse({ error: 'Method not allowed. Use POST.' }, 405, corsHeaders);
+        }
+
+        const payload = await request.json().catch(() => ({}));
+        const text = String(payload?.text || '').trim().slice(0, 200);
+        const rawLang = String(payload?.lang || 'bn').toLowerCase().replace(/[^a-z-]/g, '');
+        const allowedLangs = new Set(['bn', 'en', 'hi', 'ar']);
+        const tl = allowedLangs.has(rawLang) ? rawLang : 'bn';
+
+        if (!text) {
+          return jsonResponse({ error: 'Missing text for TTS' }, 400, corsHeaders);
+        }
+
+        const ttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${encodeURIComponent(
+          tl
+        )}&q=${encodeURIComponent(text)}`;
+
+        const res = await fetch(ttsUrl, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0',
+            Referer: 'https://translate.google.com/',
+          },
+        });
+
+        if (!res.ok) {
+          return jsonResponse({ error: `Upstream Free TTS error (${res.status})` }, 502, corsHeaders);
+        }
+
+        return new Response(res.body, {
+          status: 200,
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'audio/mpeg',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+
       return jsonResponse({ error: 'Not found' }, 404, corsHeaders);
     } catch (err) {
       return jsonResponse({ error: err?.message || 'Proxy request failed' }, 502, corsHeaders);

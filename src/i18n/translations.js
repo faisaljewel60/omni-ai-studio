@@ -1,4 +1,5 @@
 import { EXTRA_TRANSLATIONS } from './extraTranslations.js';
+import { VOICE_LIVE_TRANSLATIONS } from './voiceLiveTranslations.js';
 
 export const LANGUAGES = [
   { code: 'en', label: 'English (Default)', speechLang: 'en-US', dir: 'ltr' },
@@ -590,12 +591,16 @@ TRANSLATIONS['bn-IN'] = { ...TRANSLATIONS['bn-BD'] };
 
 for (const code of Object.keys(TRANSLATIONS)) {
   const extra = EXTRA_TRANSLATIONS[code] || EXTRA_TRANSLATIONS.en;
+  const vl = VOICE_LIVE_TRANSLATIONS[code] || VOICE_LIVE_TRANSLATIONS.en;
   TRANSLATIONS[code] = {
     ...TRANSLATIONS[code],
     ...extra,
+    voiceExtra: vl.voiceExtra,
+    liveChat: vl.liveChat,
     tabs: {
       ...TRANSLATIONS[code].tabs,
       ...(extra.tabsExtra || {}),
+      liveChat: vl.tabLiveChat,
     },
   };
 }
