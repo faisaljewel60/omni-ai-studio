@@ -280,7 +280,6 @@ export default {
         const res = await fetch(ttsUrl, {
           headers: {
             'User-Agent': 'Mozilla/5.0',
-            Referer: 'https://translate.google.com/',
           },
         });
 

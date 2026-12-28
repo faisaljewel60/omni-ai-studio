@@ -168,8 +168,18 @@ export default function LiveVoiceChat({
           setStatus('idle');
         }
       },
-      onError: () => {
+      onError: (errCode) => {
         speechCtrlRef.current = null;
+        if (errCode === 'autoplay-blocked') {
+          onNotify?.(
+            'info',
+            speechLangRef.current.startsWith('bn')
+              ? 'ব্রাউজার অটো-সাউন্ড ব্লক করেছে — নিচের "শুনুন" বাটনে ট্যাপ করলেই স্পিকার/ইয়ারফোনে ভয়েস বাজবে!'
+              : 'Tap the Listen button on the answer card to play audio over your speaker/earphones!'
+          );
+          setStatus('idle');
+          return;
+        }
         if (continueListeningAfter && callActiveRef.current && autoListenRef.current) {
           startListeningTurn();
         } else {
@@ -570,13 +580,23 @@ export default function LiveVoiceChat({
             </p>
           )}
           {lastAiReply && (
-            <div className="text-sm text-slate-100 bg-indigo-950/40 border border-indigo-500/40 rounded-2xl px-4 py-3 text-start leading-relaxed">
-              <span className="text-[11px] font-semibold text-emerald-400 block mb-1">
-                {gender === 'male'
-                  ? t(lang, 'voiceExtra.maleVoice')
-                  : t(lang, 'voiceExtra.femaleVoice')}
-              </span>
-              {lastAiReply}
+            <div className="text-sm text-slate-100 bg-indigo-950/40 border border-indigo-500/40 rounded-2xl px-4 py-3 text-start leading-relaxed space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-emerald-400">
+                  {gender === 'male'
+                    ? t(lang, 'voiceExtra.maleVoice')
+                    : t(lang, 'voiceExtra.femaleVoice')}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleReplayLast}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 text-[11px] font-semibold transition"
+                >
+                  <Volume2 size={13} />
+                  {speechLang.startsWith('bn') ? 'শুনুন' : 'Listen'}
+                </button>
+              </div>
+              <p>{lastAiReply}</p>
             </div>
           )}
         </div>

@@ -1,11 +1,16 @@
 /**
- * Free Voice Engine (Zero Paid API Required)
- * - Uses native Web Speech Synthesis API with smart Male/Female voice selection
- *   for Bangla (bn-BD / bn-IN), English, Hindi, and Arabic.
- * - Cleans markdown symbols so AI responses sound natural when spoken aloud.
- * - Supports chunking long scripts into smooth sentences so browsers never cut off audio.
- * - Supports optional Free MP3 Download via Cloudflare Worker /free-tts endpoint.
+ * Universal Free Voice Engine (Speaker & Earphone Guaranteed — Zero Paid API!)
+ * Primary Engine: Real HTML5 <audio> Bangla/Multilingual MP3 Stream
+ *   - Works on EVERY phone speaker, wired earphone & Bluetooth earbud (Chrome, Samsung Internet,
+ *     Safari, Firefox, Android APK) even when the device has NO Bangla TTS pack installed!
+ *   - Unlocks a single persistent <audio> element synchronously on the user's first tap so
+ *     async AI replies play out loud automatically on mobile browsers.
+ *   - Supports distinct Male (deep warm pitch) & Female (natural clear pitch) voices.
+ * Fallback Engine: Native Web Speech Synthesis (used automatically if offline).
  */
+
+const SILENT_WAV_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 const MALE_HINTS = [
   'pradeep',
@@ -23,8 +28,6 @@ const MALE_HINTS = [
   'hamdan',
   'prabhat',
   'arjun',
-  'google uk english male',
-  'microsoft hemant',
 ];
 
 const FEMALE_HINTS = [
@@ -42,10 +45,21 @@ const FEMALE_HINTS = [
   'zariyah',
   'heera',
   'neerja',
-  'google uk english female',
-  'google हिन्दी',
-  'google বাংলা',
 ];
+
+let sharedAudio = null;
+let activeCancelFn = null;
+
+function getSharedAudio() {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = 'auto';
+    sharedAudio.setAttribute('playsinline', 'true');
+    sharedAudio.setAttribute('webkit-playsinline', 'true');
+  }
+  return sharedAudio;
+}
 
 export function isSpeechSynthesisSupported() {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -53,18 +67,19 @@ export function isSpeechSynthesisSupported() {
 
 export function cleanTextForSpeech(text) {
   return (text || '')
+    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/[#*_~>|]/g, ' ')
+    .replace(/[#*_~>•|]/g, ' ')
     .replace(/\[[^\]]*\]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-export function splitTextIntoChunks(text, maxLen = 175) {
+export function splitTextIntoChunks(text, maxLen = 155) {
   const cleaned = cleanTextForSpeech(text);
   if (!cleaned) return [];
 
@@ -99,7 +114,7 @@ export function getAvailableVoices() {
   return window.speechSynthesis.getVoices() || [];
 }
 
-export function loadVoicesAsync(timeoutMs = 1500) {
+export function loadVoicesAsync(timeoutMs = 1200) {
   return new Promise((resolve) => {
     if (!isSpeechSynthesisSupported()) {
       resolve([]);
@@ -119,7 +134,6 @@ export function loadVoicesAsync(timeoutMs = 1500) {
       resolve(window.speechSynthesis.getVoices() || []);
     };
     const onChanged = () => finish();
-
     window.speechSynthesis.addEventListener?.('voiceschanged', onChanged);
     setTimeout(finish, timeoutMs);
   });
@@ -131,107 +145,232 @@ function matchesGender(voice, gender) {
   return hints.some((h) => name.includes(h));
 }
 
-/**
- * Selects the best matching native/neural voice for the requested language & gender ('male' | 'female').
- * Also returns tuned pitch/rate adjustments so Male & Female ALWAYS sound distinctly different
- * even on devices that only install a single Bangla voice.
- */
 export function selectBestVoice({ lang = 'bn-BD', gender = 'female', voiceURI = '' }) {
   const voices = getAvailableVoices();
   if (voiceURI) {
     const manual = voices.find((v) => v.voiceURI === voiceURI);
-    if (manual) {
-      return { voice: manual, pitchOffset: 0, matchedGender: true };
-    }
+    if (manual) return { voice: manual, pitchOffset: 0, matchedGender: true };
   }
 
   const baseLang = lang.split('-')[0].toLowerCase();
-  const exactLangMatches = voices.filter((v) => (v.lang || '').toLowerCase() === lang.toLowerCase());
-  const prefixMatches = voices.filter((v) => (v.lang || '').toLowerCase().startsWith(baseLang));
+  const exact = voices.filter((v) => (v.lang || '').toLowerCase() === lang.toLowerCase());
+  const prefix = voices.filter((v) => (v.lang || '').toLowerCase().startsWith(baseLang));
+  const pool = exact.length > 0 ? exact : prefix;
 
-  // Prefer natural/neural voices first inside each pool
-  const rankPool = (pool) =>
-    [...pool].sort((a, b) => {
-      const score = (v) => {
-        const n = (v.name || '').toLowerCase();
-        let s = 0;
-        if (n.includes('neural') || n.includes('natural')) s += 4;
-        if (n.includes('google') || n.includes('microsoft')) s += 2;
-        if (!v.localService) s += 1;
-        return s;
-      };
-      return score(b) - score(a);
-    });
+  const genderMatch = pool.find((v) => matchesGender(v, gender));
+  if (genderMatch) return { voice: genderMatch, pitchOffset: 0, matchedGender: true };
 
-  const candidates = rankPool(exactLangMatches.length > 0 ? exactLangMatches : prefixMatches);
-
-  const genderMatch = candidates.find((v) => matchesGender(v, gender));
-  if (genderMatch) {
-    return { voice: genderMatch, pitchOffset: 0, matchedGender: true };
-  }
-
-  // If 2+ voices exist for the language without explicit gender keywords, map index 0 vs 1
-  if (candidates.length >= 2) {
-    const idx = gender === 'male' ? 1 : 0;
+  if (pool.length >= 2) {
     return {
-      voice: candidates[idx],
+      voice: pool[gender === 'male' ? 1 : 0],
       pitchOffset: gender === 'male' ? -0.07 : 0.05,
       matchedGender: false,
     };
   }
-
-  // Only 1 voice installed for this language: apply gentle clear pitch shaping so Bengali stays crisp
-  if (candidates.length === 1) {
+  if (pool.length === 1) {
     return {
-      voice: candidates[0],
+      voice: pool[0],
       pitchOffset: gender === 'male' ? -0.09 : 0.07,
       matchedGender: false,
     };
   }
-
-  return {
-    voice: null,
-    pitchOffset: gender === 'male' ? -0.09 : 0.07,
-    matchedGender: false,
-  };
+  return { voice: null, pitchOffset: gender === 'male' ? -0.09 : 0.07, matchedGender: false };
 }
 
+/**
+ * Unlocks the persistent HTML5 <audio> element synchronously inside a user tap gesture.
+ * After this runs once, async AI responses play reliably over phone speakers & earphones!
+ */
 export function unlockSpeechSynthesis() {
-  if (!isSpeechSynthesisSupported()) return;
-  try {
-    // Only resume without cancel() — immediate cancel() breaks Android WebView/Chrome TTS queues
-    if (window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
+  const audio = getSharedAudio();
+  if (audio) {
+    try {
+      audio.muted = false;
+      audio.volume = 1.0;
+      if (audio.paused) {
+        audio.src = SILENT_WAV_URI;
+        const p = audio.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {});
+        }
+      }
+    } catch {
+      // ignore
     }
-    window.speechSynthesis.getVoices();
-  } catch {
-    // ignore
+  }
+
+  if (isSpeechSynthesisSupported()) {
+    try {
+      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+      window.speechSynthesis.getVoices();
+    } catch {
+      // ignore
+    }
   }
 }
 
 export function stopFreeSpeech() {
+  if (activeCancelFn) {
+    const fn = activeCancelFn;
+    activeCancelFn = null;
+    fn();
+  }
+  const audio = getSharedAudio();
+  if (audio) {
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+    } catch {
+      // ignore
+    }
+  }
   if (isSpeechSynthesisSupported()) {
-    window.speechSynthesis.cancel();
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
   }
 }
 
 export function pauseFreeSpeech() {
-  if (isSpeechSynthesisSupported()) {
+  const audio = getSharedAudio();
+  if (audio && !audio.paused) {
+    audio.pause();
+  }
+  if (isSpeechSynthesisSupported() && window.speechSynthesis.speaking) {
     window.speechSynthesis.pause();
   }
 }
 
 export function resumeFreeSpeech() {
-  if (isSpeechSynthesisSupported()) {
+  const audio = getSharedAudio();
+  if (audio && audio.paused && audio.src && audio.src !== SILENT_WAV_URI) {
+    audio.play().catch(() => {});
+  }
+  if (isSpeechSynthesisSupported() && window.speechSynthesis.paused) {
     window.speechSynthesis.resume();
   }
 }
 
+function buildFreeTtsUrls(chunkText, langCode) {
+  const tl = (langCode || 'bn').split('-')[0].toLowerCase() || 'bn';
+  const q = encodeURIComponent(chunkText);
+  return [
+    `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${tl}&q=${q}`,
+    `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${q}`,
+  ];
+}
+
+function applyAudioVoiceTuning(audio, { gender, rate, pitch }) {
+  const isMale = gender === 'male';
+  // Male voice uses gentle pitch-shift down (preservesPitch = false) for warm deep masculine timbre;
+  // Female voice keeps crystal-clear natural timbre (preservesPitch = true).
+  const userRate = Math.max(0.75, Math.min(1.35, Number(rate) || 1.0));
+  const userPitch = Number(pitch) || 1.0;
+
+  if (isMale) {
+    const maleRate = Math.max(0.8, Math.min(1.12, userRate * 0.87 * (0.95 + (userPitch - 1) * 0.25)));
+    audio.preservesPitch = false;
+    audio.mozPreservesPitch = false;
+    audio.webkitPreservesPitch = false;
+    audio.playbackRate = maleRate;
+  } else {
+    const femaleRate = Math.max(0.8, Math.min(1.35, userRate * (1.02 + (userPitch - 1) * 0.15)));
+    audio.preservesPitch = true;
+    audio.mozPreservesPitch = true;
+    audio.webkitPreservesPitch = true;
+    audio.playbackRate = femaleRate;
+  }
+}
+
+function speakViaBrowserTts({
+  chunks,
+  lang,
+  gender,
+  voiceURI,
+  rate,
+  pitch,
+  onStart,
+  onChunkChange,
+  onEnd,
+  onError,
+}) {
+  if (!isSpeechSynthesisSupported()) {
+    onError?.('Audio playback unavailable on this device.');
+    return { stop: () => {} };
+  }
+
+  const { voice, pitchOffset } = selectBestVoice({ lang, gender, voiceURI });
+  const effectivePitch = Math.max(0.75, Math.min(1.35, Number(pitch) + pitchOffset));
+  const effectiveRate = Math.max(0.7, Math.min(1.4, Number(rate)));
+
+  let cancelled = false;
+  let idx = 0;
+  let watchdogId = null;
+
+  const speakNext = () => {
+    if (cancelled) return;
+    clearTimeout(watchdogId);
+    if (idx >= chunks.length) {
+      onEnd?.();
+      return;
+    }
+
+    const chunkText = chunks[idx];
+    const u = new SpeechSynthesisUtterance(chunkText);
+    u.lang = voice?.lang || lang;
+    if (voice) u.voice = voice;
+    u.rate = effectiveRate;
+    u.pitch = effectivePitch;
+    u.volume = 1.0;
+
+    let started = false;
+    watchdogId = setTimeout(() => {
+      if (cancelled) return;
+      if (!started && !window.speechSynthesis.speaking) {
+        cancelled = true;
+        onEnd?.();
+      } else {
+        idx += 1;
+        speakNext();
+      }
+    }, Math.max(4500, chunkText.length * 140));
+
+    u.onstart = () => {
+      started = true;
+      if (idx === 0) onStart?.();
+      onChunkChange?.({ index: idx, total: chunks.length, text: chunkText });
+    };
+    u.onend = () => {
+      if (cancelled) return;
+      clearTimeout(watchdogId);
+      idx += 1;
+      speakNext();
+    };
+    u.onerror = (ev) => {
+      if (cancelled || ev?.error === 'canceled' || ev?.error === 'interrupted') return;
+      cancelled = true;
+      clearTimeout(watchdogId);
+      onError?.(ev?.error || 'Speech error');
+    };
+
+    window.speechSynthesis.speak(u);
+  };
+
+  speakNext();
+  return {
+    stop: () => {
+      cancelled = true;
+      clearTimeout(watchdogId);
+      window.speechSynthesis.cancel();
+    },
+  };
+}
+
 /**
- * Speaks text cleanly in sentence chunks using the free Web Speech Synthesis engine.
- * Includes a Chrome keep-alive timer AND an Android silent-hang watchdog so Live Chat
- * never freezes on "Answering you live..." if a mobile browser drops onend.
- * Returns a cancel controller `{ stop }`.
+ * Speaks text out loud over phone speakers & earphones using real HTML5 <audio> MP3 playback
+ * (with automatic fallback to native Web Speech Synthesis if offline or if manual device voice is chosen).
  */
 export function speakFreeText({
   text,
@@ -245,133 +384,155 @@ export function speakFreeText({
   onEnd,
   onError,
 }) {
-  if (!isSpeechSynthesisSupported()) {
-    onError?.('Browser speech synthesis is not supported on this device.');
-    return { stop: () => {} };
-  }
+  stopFreeSpeech();
 
-  const chunks = splitTextIntoChunks(text, 165);
+  const chunks = splitTextIntoChunks(text, 155);
   if (chunks.length === 0) {
     onEnd?.();
     return { stop: () => {} };
   }
 
-  try {
-    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-      window.speechSynthesis.cancel();
-    }
-  } catch {
-    // ignore
+  // If user explicitly picked a specific installed device voice, use native SpeechSynthesis
+  if (voiceURI) {
+    const ctrl = speakViaBrowserTts({
+      chunks,
+      lang,
+      gender,
+      voiceURI,
+      rate,
+      pitch,
+      onStart,
+      onChunkChange,
+      onEnd,
+      onError,
+    });
+    activeCancelFn = ctrl.stop;
+    return ctrl;
   }
 
-  const { voice, pitchOffset } = selectBestVoice({ lang, gender, voiceURI });
-  const effectivePitch = Math.max(0.75, Math.min(1.35, Number(pitch) + pitchOffset));
-  const effectiveRate = Math.max(0.7, Math.min(1.4, Number(rate)));
+  const audio = getSharedAudio();
+  if (!audio || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    const ctrl = speakViaBrowserTts({
+      chunks,
+      lang,
+      gender,
+      voiceURI,
+      rate,
+      pitch,
+      onStart,
+      onChunkChange,
+      onEnd,
+      onError,
+    });
+    activeCancelFn = ctrl.stop;
+    return ctrl;
+  }
 
   let cancelled = false;
-  let currentIdx = 0;
-  let keepAliveId = null;
-  let watchdogId = null;
+  let chunkIdx = 0;
+  let fallbackCtrl = null;
 
-  const clearTimers = () => {
-    if (keepAliveId) {
-      clearInterval(keepAliveId);
-      keepAliveId = null;
-    }
-    if (watchdogId) {
-      clearTimeout(watchdogId);
-      watchdogId = null;
-    }
+  const detachAudioHandlers = () => {
+    audio.onplaying = null;
+    audio.onended = null;
+    audio.onerror = null;
   };
 
-  const speakNext = () => {
-    if (cancelled) return;
-    if (watchdogId) {
-      clearTimeout(watchdogId);
-      watchdogId = null;
+  const stop = () => {
+    cancelled = true;
+    detachAudioHandlers();
+    try {
+      audio.pause();
+    } catch {
+      // ignore
     }
-    if (currentIdx >= chunks.length) {
-      clearTimers();
+    fallbackCtrl?.stop?.();
+  };
+
+  activeCancelFn = stop;
+
+  const playChunk = (index, mirrorIndex = 0) => {
+    if (cancelled) return;
+    if (index >= chunks.length) {
+      detachAudioHandlers();
+      activeCancelFn = null;
       onEnd?.();
       return;
     }
 
-    const chunkText = chunks[currentIdx];
-    const utterance = new SpeechSynthesisUtterance(chunkText);
-    utterance.lang = voice?.lang || lang;
-    if (voice) utterance.voice = voice;
-    utterance.rate = effectiveRate;
-    utterance.pitch = effectivePitch;
-    utterance.volume = 1.0;
+    const chunkText = chunks[index];
+    const urls = buildFreeTtsUrls(chunkText, lang);
+    const url = urls[mirrorIndex];
 
-    let started = false;
-    const expectedMs = Math.max(4500, Math.min(22000, chunkText.length * 140));
-
-    // Watchdog: if Android browser silently refuses or drops onend, advance cleanly instead of freezing
-    watchdogId = setTimeout(() => {
-      if (cancelled) return;
-      if (!started && !window.speechSynthesis.speaking) {
-        cancelled = true;
-        clearTimers();
-        onEnd?.();
-      } else {
-        currentIdx += 1;
-        speakNext();
-      }
-    }, expectedMs);
-
-    utterance.onstart = () => {
-      started = true;
-      if (currentIdx === 0) onStart?.();
-      onChunkChange?.({ index: currentIdx, total: chunks.length, text: chunkText });
-    };
-
-    utterance.onend = () => {
-      if (cancelled) return;
-      if (watchdogId) {
-        clearTimeout(watchdogId);
-        watchdogId = null;
-      }
-      currentIdx += 1;
-      speakNext();
-    };
-
-    utterance.onerror = (event) => {
-      if (cancelled || event?.error === 'canceled' || event?.error === 'interrupted') {
-        return;
-      }
-      cancelled = true;
-      clearTimers();
-      onError?.(event?.error || 'Speech playback failed');
-    };
-
-    window.speechSynthesis.speak(utterance);
-  };
-
-  // Prevent Chromium from freezing speechSynthesis after ~14 seconds
-  keepAliveId = setInterval(() => {
-    if (!cancelled && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
+    if (!url) {
+      // Both MP3 mirrors failed (e.g. offline/firewall) -> seamless fallback to browser TTS
+      detachAudioHandlers();
+      fallbackCtrl = speakViaBrowserTts({
+        chunks: chunks.slice(index),
+        lang,
+        gender,
+        voiceURI: '',
+        rate,
+        pitch,
+        onStart: index === 0 ? onStart : undefined,
+        onChunkChange: (info) =>
+          onChunkChange?.({
+            index: index + info.index,
+            total: chunks.length,
+            text: info.text,
+          }),
+        onEnd: () => {
+          activeCancelFn = null;
+          onEnd?.();
+        },
+        onError,
+      });
+      return;
     }
-  }, 10000);
 
-  const timer = setTimeout(() => {
-    if (!cancelled) speakNext();
-  }, 60);
+    audio.muted = false;
+    audio.volume = 1.0;
+    audio.src = url;
+    applyAudioVoiceTuning(audio, { gender, rate, pitch });
 
-  return {
-    stop: () => {
-      cancelled = true;
-      clearTimeout(timer);
-      clearTimers();
-      window.speechSynthesis.cancel();
-    },
+    audio.onplaying = () => {
+      if (cancelled) return;
+      if (index === 0) onStart?.();
+      onChunkChange?.({ index, total: chunks.length, text: chunkText });
+    };
+
+    audio.onended = () => {
+      if (cancelled) return;
+      chunkIdx = index + 1;
+      playChunk(chunkIdx, 0);
+    };
+
+    audio.onerror = () => {
+      if (cancelled) return;
+      playChunk(index, mirrorIndex + 1);
+    };
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch((err) => {
+        if (cancelled) return;
+        if (err?.name === 'NotAllowedError') {
+          // Autoplay blocked -> try browser TTS or cleanly surface end so user can tap Play
+          detachAudioHandlers();
+          onError?.('autoplay-blocked');
+        } else {
+          playChunk(index, mirrorIndex + 1);
+        }
+      });
+    }
   };
+
+  playChunk(0, 0);
+  return { stop };
 }
 
 /**
  * Generates a real downloadable MP3 file for free using the Cloudflare Worker /free-tts proxy
- * (splits long Bangla/multilingual scripts into clean chunks and merges MP3 audio buffers).
  */
 export async function generateFreeMp3ViaProxy({
   text,
