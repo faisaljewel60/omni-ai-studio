@@ -362,12 +362,11 @@ export async function generateScript({
 
       if (!isModelIssue) throw err;
 
-      // Extract suggested model from error message if Google explicitly names one (e.g. models/gemini-3.5-flash-lite)
-      const suggestedMatch = (err?.message || '').match(/models\/(gemini-[a-z0-9.-]+)/i);
-      const suggested =
-        suggestedMatch?.[1] && suggestedMatch[1] !== primaryModel
-          ? suggestedMatch[1]
-          : null;
+      // Extract suggested replacement model from error message (skipping primaryModel itself)
+      const mentioned = [...(err?.message || '').matchAll(/models\/(gemini-[a-z0-9.-]+)/gi)]
+        .map((m) => m[1].replace(/\.$/, ''))
+        .filter((m) => m && m !== primaryModel);
+      const suggested = mentioned[0] || null;
 
       const fallbackModel = suggested || (await discoverAvailableGeminiModel(primaryModel));
       if (!fallbackModel || fallbackModel === primaryModel) {
